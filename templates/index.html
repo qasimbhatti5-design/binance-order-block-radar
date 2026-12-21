@@ -1,1 +1,1515 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BINANCE Order Block Radar</title>
 
+<style>
+:root{
+    color-scheme:dark;
+    --bg:#0b1020;
+    --panel:#131b2e;
+    --muted:#91a0b8;
+    --line:#27334b;
+    --green:#21c58e;
+    --red:#ff647c
+}
+*{box-sizing:border-box}
+body{
+    margin:0;background:var(--bg);color:#edf2ff;
+    font:15px system-ui,-apple-system,Segoe UI,sans-serif
+}
+header{
+    padding:22px max(16px,calc((100% - 1100px)/2));
+    background:#10182a;border-bottom:1px solid var(--line)
+}
+h1{font-size:23px;margin:0 0 5px}
+h2{font-size:17px;margin:0 0 12px}
+.sub{color:var(--muted);font-size:13px}
+main{max-width:1100px;margin:auto;padding:18px 14px 40px}
+.controls,.stats,.card,.quant-section{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px
+}
+.controls{
+    padding:14px;display:flex;gap:12px;align-items:end;flex-wrap:wrap
+}
+label{display:block;color:var(--muted);font-size:12px;margin-bottom:6px}
+select,button{
+    background:#202c43;color:#fff;border:1px solid #394965;
+    border-radius:9px;padding:11px 13px;font:inherit
+}
+button{
+    background:#376be8;border-color:#376be8;font-weight:650;cursor:pointer
+}
+button:disabled{opacity:.6;cursor:wait}
+.stats{
+    display:grid;grid-template-columns:repeat(3,1fr);
+    gap:10px;padding:13px;margin:14px 0
+}
+.stat small{display:block;color:var(--muted);font-size:12px}
+.stat strong{font-size:20px}
+.note{color:var(--muted);font-size:12px;line-height:1.5;margin:12px 2px}
+.toolbar{
+    display:flex;justify-content:space-between;gap:10px;
+    align-items:center;margin:16px 2px 10px;flex-wrap:wrap
+}
+.scanner-tabs{
+    display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+    gap:10px;margin-bottom:15px
+}
+.scanner-tab{
+    background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:15px 8px;color:var(--muted);font-weight:750
+}
+.scanner-tab.active{background:#183254;color:#8eb8ff;border-color:#5590f4}
+.scanner-panel{display:none}
+.scanner-panel.active{display:block}
+.tabs{
+    display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 12px
+}
+.tab{
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;
+    padding:14px 10px;font-size:14px;font-weight:750;color:var(--muted)
+}
+.tab.active.bull-tab{background:#123a33;color:var(--green);border-color:var(--green)}
+.tab.active.bear-tab{background:#431e2b;color:var(--red);border-color:var(--red)}
+.tab-count{
+    display:inline-block;margin-left:6px;padding:3px 8px;border-radius:20px;
+    background:#202c43;color:#fff;font-size:12px
+}
+.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.card{padding:15px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.coin{font-size:17px;font-weight:750;overflow-wrap:anywhere}
+.coin-open{
+    display:inline-block;padding:0;border:0;background:transparent;color:#edf2ff;
+    font:inherit;font-weight:750;text-align:left;cursor:pointer
+}
+.coin-open:after{content:" ↗";font-size:12px;color:#8eb8ff}
+.tag{font-size:11px;padding:5px 8px;border-radius:20px;font-weight:700}
+.bull{color:var(--green);background:#123a33}
+.bear{color:var(--red);background:#431e2b}
+.exchange{font-size:12px;color:var(--muted);margin-top:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.item small{display:block;color:var(--muted);font-size:11px}
+.item strong{font-size:14px;overflow-wrap:anywhere}
+.distance{
+    margin-top:13px;padding:10px;border-radius:9px;background:#202c43;
+    display:flex;justify-content:space-between;gap:8px
+}
+.empty{
+    grid-column:1/-1;text-align:center;padding:35px 15px;color:var(--muted);
+    border:1px dashed var(--line);border-radius:12px
+}
+.error{color:#ff9ba9;font-size:12px;white-space:pre-wrap;margin-top:12px}
+
+/* CHARTS */
+.chart-details{
+    margin-top:13px;border:1px solid var(--line);border-radius:12px;
+    background:#0b1220;overflow:hidden
+}
+.chart-details summary{
+    padding:13px;color:#d6e4ff;font-size:13px;font-weight:750;
+    cursor:pointer;list-style:none
+}
+.chart-details summary::-webkit-details-marker{display:none}
+.chart-details summary:after{content:"＋";float:right;color:#8eb8ff}
+.chart-details[open] summary:after{content:"−"}
+.chart-wrap{padding:12px;background:#0a1020}
+.price-chart{
+    display:block;width:100%;height:clamp(280px,55vw,430px);min-height:280px;
+    background:#0b1221;border:1px solid #263750;border-radius:10px;
+    overflow:visible;shape-rendering:geometricPrecision;text-rendering:geometricPrecision
+}
+.chart-legend{display:flex;gap:16px;flex-wrap:wrap;color:#b0bfd8;font-size:12px;padding:12px 4px 4px}
+.legend-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+.chart-fullscreen{
+    width:100%;margin-bottom:10px;background:#202f49;border:1px solid #405776;
+    color:#dce8ff;font-size:13px
+}
+.chart-fullscreen:hover{background:#29436a}
+.chart-details:fullscreen{background:#080e1b;padding:15px;overflow:auto}
+.chart-details:fullscreen .chart-wrap{max-width:1600px;margin:auto}
+.chart-details:fullscreen .price-chart{height:calc(100vh - 150px);max-height:900px}
+.chart-details:fullscreen summary{font-size:16px}
+/* Larger, sharper charts in the Pattern Scanner */
+.pattern-chart-details{margin-top:16px;border-color:#405777}
+.pattern-chart-details .chart-wrap{padding:14px;background:#080f1d}
+.pattern-price-chart{height:560px;min-height:500px;max-height:680px;width:100%;background:#080f1d}
+.pattern-chart-details summary{font-size:14px;background:#17243a}
+.pattern-chart-legend{font-size:13px;color:#d3def2}
+.pattern-chart-details:fullscreen .pattern-price-chart{height:calc(100vh - 145px);max-height:none}
+@media(max-width:650px){
+    .pattern-chart-details .chart-wrap{padding:6px}
+    .pattern-price-chart{height:440px;min-height:420px}
+}
+
+/* PROGRESS */
+.progress-box{
+    display:none;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:12px 14px;margin:12px 0
+}
+.progress-box.active{display:block}
+.progress-head{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:13px;margin-bottom:9px}
+.progress-track{height:10px;background:#202c43;border-radius:20px;overflow:hidden}
+.progress-fill{
+    height:100%;width:0%;background:linear-gradient(90deg,#376be8,#21c58e);
+    border-radius:20px;transition:width .35s ease
+}
+.progress-meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px;margin-top:8px}
+
+/* TOP OPPORTUNITIES */
+.top-opportunity{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;margin:10px 0}
+.top-opportunity .top-score{font-size:26px;font-weight:850;margin:9px 0 4px}
+.top-opportunity .score-line{height:8px;background:#26334b;border-radius:20px;overflow:hidden;margin:7px 0 12px}
+.top-opportunity .score-line>div{height:100%;border-radius:20px}
+.top-opportunity .source-list{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.top-opportunity .source-chip{font-size:11px;border:1px solid #394965;background:#202c43;border-radius:20px;padding:4px 8px;color:#d8e3fa}
+.top-opportunity .reason{font-size:12px;color:var(--muted);line-height:1.5;margin-top:9px}
+.top-controls{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin:12px 0}
+.top-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.top-summary>div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.top-summary small{display:block;color:var(--muted);font-size:11px}
+.top-summary strong{font-size:20px}
+@media(max-width:760px){.scanner-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* MARKET OVERVIEW */
+.market-timeframes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.market-timeframes button{background:var(--panel);border:1px solid var(--line);color:var(--muted);padding:12px 5px}
+.market-timeframes button.active{background:#183254;border-color:#5590f4;color:#8eb8ff}
+.market-condition{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    padding:20px;text-align:center;margin:14px 0
+}
+.market-condition small{display:block;color:var(--muted);font-size:12px;margin-bottom:8px}
+.market-condition strong{font-size:30px;font-weight:850}
+.market-condition.bullish strong{color:var(--green)}
+.market-condition.bearish strong{color:var(--red)}
+.market-condition.neutral strong{color:#f5c451}
+.market-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.market-stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 10px;min-width:0}
+.market-stat small{display:block;color:var(--muted);font-size:11px}
+.market-stat strong{display:block;font-size:23px;margin:5px 0}
+.market-stat span{color:var(--muted);font-size:12px}
+.market-progress{height:13px;display:flex;overflow:hidden;background:#202c43;border-radius:20px;margin:16px 0 8px}
+.market-progress .up{background:var(--green)}
+.market-progress .down{background:var(--red)}
+.market-progress .flat{background:#8994a8}
+.market-info{color:var(--muted);font-size:12px;line-height:1.6;margin-top:14px}
+.market-status{margin-top:12px;color:#8eb8ff;font-size:13px}
+.market-error{color:#ff9ba9;font-size:12px;white-space:pre-wrap;margin-top:8px}
+
+/* QUANT ANALYSIS */
+.quant-section{padding:15px;margin:14px 0}
+.quant-section-header{
+    display:flex;justify-content:space-between;align-items:center;
+    gap:10px;flex-wrap:wrap;margin-bottom:12px
+}
+.quant-section-header h2{margin:0}
+.quant-controls{display:flex;gap:9px;align-items:end;flex-wrap:wrap}
+.quant-controls>div{min-width:100px}
+.quant-controls select{width:100%}
+.quant-summary{
+    background:#202c43;border:1px solid #394965;border-radius:12px;
+    padding:13px;margin:12px 0
+}
+.quant-summary strong{font-size:18px}
+.quant-summary small{display:block;color:var(--muted);font-size:11px;margin-bottom:5px}
+.quant-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.quant-card{
+    background:#101a2d;border:1px solid var(--line);border-radius:12px;
+    padding:13px;min-width:0
+}
+.quant-card h3{font-size:15px;margin:0 0 10px}
+.quant-row{
+    display:flex;justify-content:space-between;gap:8px;
+    padding:7px 0;border-bottom:1px solid #27334b;font-size:12px
+}
+.quant-row:last-child{border-bottom:0}
+.quant-row span{color:var(--muted)}
+.quant-row strong{text-align:right;overflow-wrap:anywhere}
+.score-line{
+    height:9px;background:#26344c;border-radius:20px;overflow:hidden;margin-top:7px
+}
+.score-line>div{height:100%;border-radius:20px}
+.score-bull{background:var(--green)}
+.score-bear{background:var(--red)}
+.quant-score{font-size:24px;font-weight:850}
+.quant-direction-bull{color:var(--green)}
+.quant-direction-bear{color:var(--red)}
+.quant-direction-neutral{color:#f5c451}
+.quant-note{color:var(--muted);font-size:11px;line-height:1.5;margin-top:10px}
+.quant-opportunity{border:1px solid var(--line);border-radius:12px;background:#101a2d;padding:14px;min-width:0}
+.quant-opportunity .top{margin-bottom:12px}
+.quant-opportunity .grid{margin-top:10px}
+.quant-opportunity .distance{margin-top:10px}
+.quant-progress{margin:12px 0}
+.quant-tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 12px}
+.quant-tabs button{background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+.quant-tabs button.active.bull-tab{background:#123a33;color:var(--green);border-color:var(--green)}
+.quant-tabs button.active.bear-tab{background:#431e2b;color:var(--red);border-color:var(--red)}
+.quant-error{color:#ff9ba9;font-size:12px;white-space:pre-wrap;margin-top:10px}
+.quant-loading{color:var(--muted);font-size:13px;padding:18px;text-align:center}
+
+.btc-rel{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:7px;font-size:11px;font-weight:800;letter-spacing:.3px}
+.btc-rel.aligned{background:#123a33;color:#58d6a5;border:1px solid #287a61}
+.btc-rel.following{background:#183653;color:#7fc8ff;border:1px solid #326b9d}
+.btc-rel.opposing{background:#431e2b;color:#ff8798;border:1px solid #9a4054}
+.btc-rel.neutral{background:#292f3c;color:#c2cad8;border:1px solid #515b6d}
+.btc-rel-wrap{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:650px){
+    .results{grid-template-columns:1fr}
+    .stats{gap:5px}
+    .stat strong{font-size:17px}
+    .controls>*{flex:1}
+    .controls button{flex:1 1 100%}
+    .tab{padding:13px 5px;font-size:13px}
+    .scanner-tab{font-size:13px}
+    .scanner-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .chart-wrap{padding:7px}
+    .price-chart{height:340px;min-height:340px}
+    .chart-legend{font-size:11px;gap:10px}
+    .chart-details:fullscreen{padding:8px}
+    .chart-details:fullscreen .price-chart{height:calc(100vh - 130px)}
+    .market-grid{gap:7px}
+    .market-stat{padding:12px 7px}
+    .market-stat strong{font-size:19px}
+    .market-stat small{font-size:10px}
+    .market-timeframes{gap:5px}
+    .market-timeframes button{font-size:12px;padding:11px 3px}
+    .quant-grid{grid-template-columns:1fr}
+    .quant-section{padding:11px}
+    .quant-controls{width:100%}
+    .quant-controls>div{flex:1}
+    .quant-controls button{flex:1 1 100%}
+}
+</style>
+</head>
+
+<body>
+<header>
+<h1>◈ BINANCE Order Block Radar</h1>
+<div class="sub">BINANCE only · USDT perpetuals · Five independent scanners</div>
+</header>
+
+<main>
+
+<section class="scanner-tabs">
+<button class="scanner-tab" id="topScannerTab">★ TOP OPPORTUNITIES</button>
+<button class="scanner-tab active" id="mainScannerTab">◈ ORDER BLOCK SCANNER</button>
+<button class="scanner-tab" id="emaScannerTab">◉ OB + EMA 21 SCANNER</button>
+<button class="scanner-tab" id="marketScannerTab">▤ MARKET OVERVIEW</button>
+<button class="scanner-tab" id="quantScannerTab">◈ QUANT ANALYSIS</button>
+<button class="scanner-tab" id="patternScannerTab">⌁ PATTERN SCANNER</button>
+<button class="scanner-tab" id="zonesScannerTab">▥ LONG / SHORT ZONES</button>
+</section>
+
+<!-- TOP OPPORTUNITIES -->
+<section class="scanner-panel" id="topScanner">
+  <div class="toolbar"><strong>★ BINANCE TOP OPPORTUNITIES</strong><span class="sub" id="topUpdated">Waiting for scanner results</span></div>
+  <div class="note">Ranks candidates from your latest completed Order Block, OB + EMA 21 and Pattern scans. Scores are a rules-based ranking, not a probability of profit or a guaranteed trade. Run the scanners first to populate this list.</div>
+  <div class="top-summary">
+    <div><small>RANKED SETUPS</small><strong id="topTotal">0</strong></div>
+    <div><small>LONG CANDIDATES</small><strong id="topLong">0</strong></div>
+    <div><small>SHORT CANDIDATES</small><strong id="topShort">0</strong></div>
+  </div>
+  <div class="top-controls">
+    <div><label for="topDirectionFilter">DIRECTION</label><select id="topDirectionFilter"><option value="All">All directions</option><option value="Bullish">Long only</option><option value="Bearish">Short only</option></select></div>
+    <div><label for="topMinScore">MINIMUM SCORE</label><select id="topMinScore"><option value="50">50+</option><option value="60" selected>60+</option><option value="70">70+</option><option value="80">80+</option></select></div>
+    <button id="refreshTopButton" type="button">Refresh ranking</button>
+  </div>
+  <div class="toolbar"><strong>Highest-ranked setups</strong><span class="sub" id="topSourceInfo">No scan results loaded yet</span></div>
+  <section id="topResults"><div class="empty">Run the Order Block, OB + EMA 21 or Pattern scanner, then return here to see the strongest candidates.</div></section>
+</section>
+
+<!-- MAIN ORDER BLOCK SCANNER -->
+<section class="scanner-panel active" id="mainScanner">
+<section class="controls">
+<div>
+<label for="tf">TIMEFRAME</label>
+<select id="tf">
+<option value="15m">15 minutes</option>
+<option value="1h" selected>1 hour</option>
+<option value="4h">4 hours</option>
+</select>
+</div>
+<div>
+<label for="limit">COINS TO SCAN</label>
+<select id="limit"><option>10</option><option>25</option><option>200</option><option>400</option><option>500</option><option>600</option><option>700</option><option>800</option><option>1000</option></select>
+</div>
+<button id="scan">Scan BINANCE</button>
+</section>
+
+<div class="progress-box" id="mainProgress">
+<div class="progress-head"><strong id="mainProgressStatus">Preparing scan…</strong><strong id="mainPercent">0%</strong></div>
+<div class="progress-track"><div class="progress-fill" id="mainProgressFill"></div></div>
+<div class="progress-meta"><span id="mainProgressCount">0 / 0 pairs scanned</span><span id="mainProgressEta">Calculating time remaining…</span> <span id="mainRetryInfo">Retries: 0 · Failed: 0</span></div>
+</div>
+
+<section class="stats">
+<div class="stat"><small>NEAR ORDER BLOCKS</small><strong id="total">—</strong></div>
+<div class="stat"><small>BINANCE COINS CHECKED</small><strong id="scanned">—</strong></div>
+<div class="stat"><small>LAST UPDATED</small><strong id="updated" style="font-size:12px">—</strong></div>
+</section>
+
+<div class="note">BINANCE USDT perpetual markets only. Active order blocks within 1% on all timeframes. Uses completed candles. Manual scanning only.</div>
+<div class="toolbar"><strong>Order blocks near price</strong><span class="sub" id="state">Ready — press Scan BINANCE</span></div>
+
+<section class="tabs">
+<button class="tab active bull-tab" id="bullTab">🟢 BULLISH OB <span class="tab-count" id="bullCount">0</span></button>
+<button class="tab bear-tab" id="bearTab">🔴 BEARISH OB <span class="tab-count" id="bearCount">0</span></button>
+</section>
+<section class="results" id="results"><div class="empty">Press Scan BINANCE to find nearby order blocks.</div></section>
+<div class="error" id="error"></div>
+</section>
+
+<!-- OB + EMA SCANNER -->
+<section class="scanner-panel" id="emaScanner">
+<section class="controls">
+<div><label>TIMEFRAME</label><select disabled><option selected>1 hour</option></select></div>
+<div>
+<label for="emaLimit">COINS TO SCAN</label>
+<select id="emaLimit"><option>10</option><option>25</option><option>200</option><option>400</option><option>500</option><option>600</option><option>700</option><option>800</option><option>1000</option></select>
+</div>
+<button id="emaScan">Scan OB + EMA 21</button>
+</section>
+
+<div class="progress-box" id="emaProgress">
+<div class="progress-head"><strong id="emaProgressStatus">Preparing scan…</strong><strong id="emaPercent">0%</strong></div>
+<div class="progress-track"><div class="progress-fill" id="emaProgressFill"></div></div>
+<div class="progress-meta"><span id="emaProgressCount">0 / 0 pairs scanned</span><span id="emaProgressEta">Calculating time remaining…</span> <span id="emaRetryInfo">Retries: 0 · Failed: 0</span></div>
+</div>
+
+<section class="stats">
+<div class="stat"><small>OB + EMA MATCHES</small><strong id="emaTotal">—</strong></div>
+<div class="stat"><small>BINANCE COINS CHECKED</small><strong id="emaScanned">—</strong></div>
+<div class="stat"><small>LAST UPDATED</small><strong id="emaUpdated" style="font-size:12px">—</strong></div>
+</section>
+
+<div class="note">Independent 1h scanner. A pair appears only when its price is within 1% of an active order block AND within 1% of EMA 21. Both conditions must be met. Manual scanning only.</div>
+<div class="toolbar"><strong>Pairs near OB and EMA 21</strong><span class="sub" id="emaState">Ready — press Scan OB + EMA 21</span></div>
+
+<section class="tabs">
+<button class="tab active bull-tab" id="emaBullTab">🟢 BULLISH OB <span class="tab-count" id="emaBullCount">0</span></button>
+<button class="tab bear-tab" id="emaBearTab">🔴 BEARISH OB <span class="tab-count" id="emaBearCount">0</span></button>
+</section>
+<section class="results" id="emaResults"><div class="empty">Press Scan OB + EMA 21 to find matching pairs.</div></section>
+<div class="error" id="emaError"></div>
+</section>
+
+<!-- MARKET OVERVIEW -->
+<section class="scanner-panel" id="marketScanner">
+<div class="toolbar"><strong>BINANCE Market Overview</strong><span class="sub">All USDT perpetual pairs</span></div>
+<div class="note">Select a timeframe to measure the overall BINANCE market direction. This scanner works independently of the other scanners and checks all eligible active USDT perpetual pairs.</div>
+<div class="market-timeframes">
+<button class="active" data-market-tf="15m">15 MIN</button>
+<button data-market-tf="1h">1 HOUR</button>
+<button data-market-tf="4h">4 HOURS</button>
+<button data-market-tf="24h">24 HOURS</button>
+</div>
+
+<div class="market-condition neutral" id="marketCondition">
+<small>OVERALL MARKET CONDITION</small>
+<strong id="marketDirection">WAITING</strong>
+<div class="market-status" id="marketStatus">Preparing market overview…</div>
+</div>
+
+<div class="market-grid">
+<div class="market-stat"><small>RISING PAIRS</small><strong id="marketRising">—</strong><span id="marketRisingPct">—</span></div>
+<div class="market-stat"><small>FALLING PAIRS</small><strong id="marketFalling">—</strong><span id="marketFallingPct">—</span></div>
+<div class="market-stat"><small>UNCHANGED</small><strong id="marketUnchanged">—</strong><span id="marketUnchangedPct">—</span></div>
+<div class="market-stat"><small>PAIRS SCANNED</small><strong id="marketScanned">—</strong><span>Successfully checked</span></div>
+<div class="market-stat"><small>TOTAL PAIRS</small><strong id="marketTotal">—</strong><span>Eligible USDT perpetuals</span></div>
+<div class="market-stat"><small>SCAN ERRORS</small><strong id="marketErrors">—</strong><span>Pairs not checked</span></div>
+</div>
+
+<div class="market-progress">
+<div class="up" id="marketUpBar" style="width:0%"></div>
+<div class="down" id="marketDownBar" style="width:0%"></div>
+<div class="flat" id="marketFlatBar" style="width:0%"></div>
+</div>
+<div class="market-info">
+<div>Green = rising · Red = falling · Grey = unchanged</div>
+<div>Last completed scan: <strong id="marketUpdated">—</strong></div>
+<div id="marketRefreshInfo">Automatic refresh: every 5 minutes after a scan finishes.</div>
+<div class="market-error" id="marketError"></div>
+</div>
+</section>
+
+<!-- FOURTH TAB: QUANT ANALYSIS -->
+<section class="scanner-panel" id="quantScanner">
+
+    <!-- BTC QUANT -->
+    <section class="quant-section">
+        <div class="quant-section-header">
+            <h2>₿ BTC QUANT ANALYSIS</h2>
+            <span class="sub">Bitcoin market direction</span>
+        </div>
+
+        <div class="note">
+            Analyse BTC across 15m, 1h and 4h using EMA alignment, RSI,
+            MACD, volume and ATR. Use the scores as indicator summaries,
+            not guaranteed trading signals.
+        </div>
+
+        <div class="quant-controls">
+            <button id="btcQuantButton">Analyse BTC</button>
+        </div>
+
+        <div class="quant-summary" id="btcQuantSummary">
+            <small>BITCOIN MARKET BIAS</small>
+            <strong id="btcQuantOverall">WAITING FOR ANALYSIS</strong>
+            <div class="quant-note" id="btcQuantUpdated">Press Analyse BTC to load the latest completed-candle data.</div>
+        </div>
+
+        <div class="quant-grid" id="btcQuantResults">
+            <div class="empty">Press Analyse BTC to analyse Bitcoin on 15m, 1h and 4h.</div>
+        </div>
+        <div class="quant-error" id="btcQuantError"></div>
+    </section>
+
+    <!-- ALTCOIN QUANT -->
+    <section class="quant-section">
+        <div class="quant-section-header">
+            <h2>◆ ALTCOIN QUANT ANALYSIS</h2>
+            <span class="sub">BINANCE USDT perpetuals</span>
+        </div>
+
+        <div class="note">
+            Find bullish and bearish altcoin opportunities using EMA alignment,
+            RSI, MACD, volume strength and BTC directional alignment.
+        </div>
+
+        <div class="quant-controls">
+            <div>
+                <label for="altQuantTf">TIMEFRAME</label>
+                <select id="altQuantTf">
+                    <option value="15m">15 minutes</option>
+                    <option value="1h" selected>1 hour</option>
+                    <option value="4h">4 hours</option>
+                </select>
+            </div>
+            <div>
+                <label for="altQuantLimit">COINS TO SCAN</label>
+                <select id="altQuantLimit">
+                    <option>10</option>
+                    <option>25</option>
+                    <option>200</option>
+                    <option selected>500</option><option>700</option><option>1000</option>
+                </select>
+            </div>
+            <button id="altQuantButton">Scan Altcoins</button>
+        </div>
+
+        <div class="progress-box quant-progress" id="quantProgress">
+            <div class="progress-head">
+                <strong id="quantProgressStatus">Preparing scan…</strong>
+                <strong id="quantPercent">0%</strong>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" id="quantProgressFill"></div>
+            </div>
+            <div class="progress-meta">
+                <span id="quantProgressCount">0 / 0 pairs scanned</span>
+                <span id="quantProgressEta">Calculating time remaining…</span>
+            </div>
+        </div>
+
+        <div class="stats">
+            <div class="stat"><small>BULLISH OPPORTUNITIES</small><strong id="quantBullTotal">—</strong></div>
+            <div class="stat"><small>BEARISH OPPORTUNITIES</small><strong id="quantBearTotal">—</strong></div>
+            <div class="stat"><small>PAIRS CHECKED</small><strong id="quantScanned">—</strong></div>
+        </div>
+
+        <div class="toolbar">
+            <strong>Quant-ranked altcoins</strong>
+            <span class="sub" id="quantState">Ready — press Scan Altcoins</span>
+        </div>
+
+        <div class="quant-tabs">
+            <button class="active bull-tab" id="quantBullTab">🟢 BULLISH <span class="tab-count" id="quantBullCount">0</span></button>
+            <button class="bear-tab" id="quantBearTab">🔴 BEARISH <span class="tab-count" id="quantBearCount">0</span></button>
+        </div>
+
+        <section class="results" id="quantAltResults">
+            <div class="empty">Press Scan Altcoins to find quant-ranked opportunities.</div>
+        </section>
+        <div class="quant-error" id="quantAltError"></div>
+        <div class="quant-note">
+            Scores are based on the indicator rules in the scanner. BTC alignment
+            is a directional comparison, not a statistical correlation coefficient.
+            Entry, stop-loss and target levels are reference calculations, not guarantees.
+        </div>
+    </section>
+</section>
+
+
+<!-- FIFTH TAB: PATTERN SCANNER -->
+<section class="scanner-panel" id="patternScanner">
+  <div class="toolbar"><strong>BINANCE Chart Pattern Scanner</strong><span class="sub">Completed-candle technical patterns</span></div>
+  <div class="note">Scans BINANCE USDT perpetual pairs and displays each detected pattern with its own candlestick chart and marked support/resistance or neckline. Patterns are technical observations, not guaranteed breakouts.</div>
+  <section class="controls">
+    <div><label for="patternTf">TIMEFRAME</label><select id="patternTf"><option value="1h" selected>1 hour</option><option value="4h">4 hours</option><option value="1d">1 day</option></select></div>
+    <div><label for="patternLimit">COINS TO SCAN</label><select id="patternLimit"><option>10</option><option>25</option><option>200</option><option>500</option><option>700</option><option selected>1000</option></select></div>
+    <button id="patternScanButton">Scan Patterns</button>
+  </section>
+  <div class="progress-box" id="patternProgress">
+    <div class="progress-head"><strong id="patternProgressStatus">Preparing scan…</strong><strong id="patternPercent">0%</strong></div>
+    <div class="progress-track"><div class="progress-fill" id="patternProgressFill"></div></div>
+    <div class="progress-meta"><span id="patternProgressCount">0 / 0 pairs scanned</span><span id="patternProgressEta">Calculating time remaining…</span><span id="patternRetryInfo">Retries: 0 · Failed: 0</span></div>
+  </div>
+  <section class="stats">
+    <div class="stat"><small>PATTERN MATCHES</small><strong id="patternTotal">—</strong></div>
+    <div class="stat"><small>PAIRS SCANNED</small><strong id="patternScanned">—</strong></div>
+    <div class="stat"><small>RETRIES / FAILURES</small><strong id="patternFailures">—</strong></div>
+  </section>
+  <div class="toolbar"><strong>AI-style pattern recognition</strong><span class="sub" id="patternState">Ready — press Scan Patterns</span></div>
+  <div class="note">26 pattern families · completed candles · LuxAlgo-style triangle validation uses confirmed 5-bar swings, minimum boundary touches, ATR tolerance, close containment, contraction and apex timing. Other pattern families retain their existing detection logic. Scores rank structural quality; they are not win probabilities.</div>
+  <section class="controls pattern-filters">
+    <div><label for="patternTypeFilter">PATTERN</label><select id="patternTypeFilter"><option value="All">All patterns</option></select></div>
+    <div><label for="patternDirectionFilter">DIRECTION</label><select id="patternDirectionFilter"><option value="All">All directions</option><option value="Bullish">Bullish</option><option value="Bearish">Bearish</option><option value="Neutral">Neutral</option></select></div>
+    <div><label for="patternStageFilter">STAGE</label><select id="patternStageFilter"><option value="All">All stages</option><option value="Emerging">Emerging</option><option value="Approaching">Approaching</option><option value="Breakout">Breakout</option></select></div>
+    <div><label for="patternScoreFilter">MIN QUALITY</label><select id="patternScoreFilter"><option value="60">60 / 100</option><option value="70" selected>70 / 100</option><option value="80">80 / 100</option><option value="90">90 / 100</option></select></div>
+  </section>
+  <div class="sub" id="patternFilterSummary">Showing all detected patterns</div>
+  <section class="results" id="patternResults"><div class="empty">Choose 1h, 4h or 1d and press Scan Patterns.</div></section>
+  <div class="error" id="patternError"></div>
+  <div class="note"><strong>26 pattern families:</strong> Head & Shoulders, inverse H&S, double/triple tops and bottoms, LuxAlgo-style ascending/descending/symmetrical triangles, wedges, channels, flags, pennants, rectangles, cup & handle, broadening formations, horizontal support/resistance and rounding bottom.</div>
+</section>
+
+
+<!-- INDEPENDENT LONG / SHORT ZONE SCANNER -->
+<section class="scanner-panel" id="zonesScanner">
+  <div class="toolbar"><strong>▥ LONG / SHORT ZONE SCANNER</strong><span class="sub">LuxAlgo Price Action Concepts · Swing Order Blocks · BINANCE USDT perpetuals</span></div>
+  <div class="note">Manual scan only. Uses the uploaded Price Action Concepts swing order-block method: a bullish block forms after a confirmed swing-high break (BOS), and a bearish block after a confirmed swing-low break. The zone is the full high/low range of the extreme candle between the swing and break. Wick-through mitigation invalidates the block. Completed candles only; this is a Python adaptation of the supplied Pine source, not TradingView's official indicator runtime.</div>
+  <section class="controls">
+    <div><label for="zoneTf">TIMEFRAME</label><select id="zoneTf"><option>5m</option><option>15m</option><option>30m</option><option value="1h" selected>1h</option><option>2h</option><option>4h</option><option>1d</option></select></div>
+    <div><label for="zoneLimit">COINS TO SCAN</label><select id="zoneLimit"><option>200</option><option>400</option><option>600</option><option>800</option><option>1000</option></select></div>
+    <div><label for="zoneConstruction">SWING CONSTRUCTION</label><select id="zoneConstruction"><option value="5">5 bars</option><option value="10" selected>10 bars (source default)</option><option value="15">15 bars</option><option value="20">20 bars</option></select></div>
+    <div><label for="zoneCountSetting">ACTIVE ZONES / SIDE</label><select id="zoneCountSetting"><option value="1">1</option><option value="3">3</option><option value="5" selected>5 (source default)</option><option value="8">8</option></select></div>
+    <button id="zoneScanButton" type="button">Scan Order Blocks</button>
+  </section>
+  <div class="progress-box" id="zoneProgress"><div class="progress-head"><strong id="zoneProgressStatus">Ready to scan</strong><strong id="zonePercent">0%</strong></div><div class="progress-track"><div class="progress-fill" id="zoneProgressFill"></div></div><div class="progress-meta"><span id="zoneProgressCount">0 / 0 pairs scanned</span><span id="zoneProgressEta">Manual scan</span></div></div>
+  <div class="top-summary"><div><small>ACTIVE ZONES</small><strong id="zoneTotal">0</strong></div><div><small>LONG ZONES</small><strong id="zoneLong">0</strong></div><div><small>SHORT ZONES</small><strong id="zoneShort">0</strong></div></div>
+  <section class="tabs"><button class="tab active bull-tab" id="zoneLongTab">🟢 LONG <span class="tab-count" id="zoneLongCount">0</span></button><button class="tab bear-tab" id="zoneShortTab">🔴 SHORT <span class="tab-count" id="zoneShortCount">0</span></button></section>
+  <section class="results" id="zoneResults"><div class="empty">Choose timeframe and coin count, then press Scan Order Blocks.</div></section>
+  <div class="error" id="zoneError"></div>
+</section>
+
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let scanning = false;
+let emaScanning = false;
+let quantScanning = false;
+let patternScanning = false;
+let latestPatternResults = [];
+let currentTab = "Bullish";
+let currentEmaTab = "Bullish";
+let currentQuantTab = "Bullish";
+let latestResults = [];
+let latestEmaResults = [];
+let latestQuantBull = [];
+let latestQuantBear = [];
+
+function tradingViewSymbol(raw) {
+    const compact = String(raw || "").split(":")[0].replaceAll("/", "").toUpperCase();
+    return `BINANCE:${compact}.P`;
+}
+
+function openTradingView(raw, timeframe = "1h", newTab = false) {
+    const symbol = tradingViewSymbol(raw);
+    const intervals = {"5m":"5","15m":"15","30m":"30","1h":"60","2h":"120","4h":"240","1d":"1D"};
+    const interval = intervals[timeframe] || "60";
+    const url = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}`;
+    if (newTab) window.open(url, "_blank", "noopener,noreferrer");
+    else window.location.href = url;
+}
+
+document.addEventListener("click", event => {
+    const coin = event.target.closest(".coin-open");
+    if (coin) {
+        openTradingView(coin.dataset.symbol, coin.dataset.timeframe || "1h", coin.dataset.openNew === "1");
+        return;
+    }
+    const fullscreenBtn = event.target.closest(".chart-fullscreen");
+    if (fullscreenBtn) {
+        const chart = fullscreenBtn.closest(".chart-details");
+        if (!chart) return;
+        if (document.fullscreenElement) document.exitFullscreen();
+        else if (chart.requestFullscreen) chart.requestFullscreen();
+    }
+});
+
+function fmt(n) {
+    const value = Number(n);
+    return Number.isFinite(value)
+        ? value.toLocaleString(undefined,{maximumFractionDigits:8})
+        : "—";
+}
+
+function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, ch => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+    })[ch]);
+}
+
+function switchScanner(which) {
+    const names = ["top","main","ema","market","quant","pattern","zones"];
+    names.forEach(name => {
+        const active = which === name;
+        $(`${name}Scanner`).classList.toggle("active",active);
+        $(`${name}ScannerTab`).classList.toggle("active",active);
+    });
+    if (which === "market") loadMarketOverview();
+}
+
+$("topScannerTab").addEventListener("click",()=>{switchScanner("top");updateTopOpportunities();});
+$("mainScannerTab").addEventListener("click",()=>switchScanner("main"));
+$("emaScannerTab").addEventListener("click",()=>switchScanner("ema"));
+$("marketScannerTab").addEventListener("click",()=>switchScanner("market"));
+$("quantScannerTab").addEventListener("click",()=>switchScanner("quant"));
+$("patternScannerTab").addEventListener("click",()=>switchScanner("pattern"));
+$("zonesScannerTab").addEventListener("click",()=>switchScanner("zones"));
+
+function chartTimeLabel(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return String(value ?? "");
+    const date = new Date(n < 1000000000000 ? n*1000 : n);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString(undefined,{
+        month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"
+    });
+}
+
+/* CANDLESTICK CHART */
+function chartSvg(r, withEma) {
+    const raw = Array.isArray(r.chart_candles) ? r.chart_candles : [];
+    const candles = raw.filter(c =>
+        Array.isArray(c) && c.length >= 5 &&
+        c.slice(1,5).every(v => Number.isFinite(Number(v))) &&
+        Number(c[2]) >= Number(c[3])
+    );
+    if (candles.length < 2) return '<div class="empty">Chart data is not available for this pair.</div>';
+
+    const emaRaw = Array.isArray(r.chart_ema21) ? r.chart_ema21 : [];
+    const ema = emaRaw.filter(p =>
+        Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[1]))
+    ).map(p => Number(p[1]));
+
+    const values = [];
+    candles.forEach(c => values.push(Number(c[2]),Number(c[3])));
+    const zoneLow = Number(r.zone_low);
+    const zoneHigh = Number(r.zone_high);
+    const price = Number(r.price);
+    if (Number.isFinite(zoneLow)) values.push(zoneLow);
+    if (Number.isFinite(zoneHigh)) values.push(zoneHigh);
+    if (Number.isFinite(price)) values.push(price);
+    if (withEma) values.push(...ema);
+
+    let min = Math.min(...values), max = Math.max(...values);
+    if (!Number.isFinite(min) || !Number.isFinite(max)) return '<div class="empty">Chart data is invalid.</div>';
+    const spread = max-min || Math.abs(max)*0.01 || 1;
+    min -= spread*.10; max += spread*.10;
+
+    const W=1200,H=520,L=105,R=155,T=35,B=55;
+    const plotW=W-L-R,plotH=H-T-B;
+    const x=i=>L+(i+.5)*(plotW/candles.length);
+    const y=v=>T+(max-v)/(max-min)*plotH;
+    const bullish=r.direction==="Bullish";
+    const zoneColor=bullish?"#21c58e":"#ff647c";
+    const step=plotW/candles.length;
+    const bodyW=Math.max(4,Math.min(15,step*.68));
+
+    let svg=`<svg class="price-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Candlestick chart">
+    <rect x="0" y="0" width="${W}" height="${H}" fill="#0b1221"/>`;
+
+    for(let k=0;k<=6;k++){
+        const yy=T+k*plotH/6,val=max-k*(max-min)/6;
+        svg+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#293951"/>
+        <text x="${L-14}" y="${yy+6}" text-anchor="end" fill="#a9bad4" font-size="17">${esc(fmt(val))}</text>`;
+    }
+    for(let k=0;k<=6;k++){
+        const xx=L+k*plotW/6;
+        svg+=`<line x1="${xx}" y1="${T}" x2="${xx}" y2="${H-B}" stroke="#1c2b40" stroke-dasharray="3 7"/>`;
+    }
+
+    if(Number.isFinite(zoneLow)&&Number.isFinite(zoneHigh)){
+        const top=y(Math.max(zoneLow,zoneHigh)),bottom=y(Math.min(zoneLow,zoneHigh));
+        svg+=`<rect x="${L}" y="${top}" width="${plotW}" height="${Math.max(2,bottom-top)}" fill="${zoneColor}" opacity=".19"/>
+        <line x1="${L}" y1="${y(zoneLow)}" x2="${W-R}" y2="${y(zoneLow)}" stroke="${zoneColor}" stroke-width="2" stroke-dasharray="8 6"/>
+        <line x1="${L}" y1="${y(zoneHigh)}" x2="${W-R}" y2="${y(zoneHigh)}" stroke="${zoneColor}" stroke-width="2" stroke-dasharray="8 6"/>
+        <text x="${L+12}" y="${Math.max(T+20,top+23)}" fill="${zoneColor}" font-size="17" font-weight="750">${bullish?"BULLISH ORDER BLOCK":"BEARISH ORDER BLOCK"}</text>`;
+    }
+
+    candles.forEach((c,i)=>{
+        const o=Number(c[1]),h=Number(c[2]),lo=Number(c[3]),cl=Number(c[4]);
+        const color=cl>=o?"#21c58e":"#ff647c",xx=x(i);
+        const top=y(Math.max(o,cl)),bottom=y(Math.min(o,cl));
+        svg+=`<line x1="${xx}" y1="${y(h)}" x2="${xx}" y2="${y(lo)}" stroke="${color}" stroke-width="2.2"/>
+        <rect x="${xx-bodyW/2}" y="${top}" width="${bodyW}" height="${Math.max(2,bottom-top)}" rx="1" fill="${color}"/>`;
+    });
+
+    if(withEma&&ema.length){
+        const offset=candles.length-ema.length;
+        const points=ema.map((v,i)=>`${x(Math.max(0,offset+i))},${y(v)}`).join(" ");
+        svg+=`<polyline points="${points}" fill="none" stroke="#f5c451" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+
+    if(Number.isFinite(price)){
+        const py=y(price);
+        svg+=`<line x1="${L}" y1="${py}" x2="${W-R}" y2="${py}" stroke="#e8efff" stroke-width="2" stroke-dasharray="9 6"/>
+        <rect x="${W-R+8}" y="${py-16}" width="${R-18}" height="32" rx="6" fill="#e8efff"/>
+        <text x="${W-R+15}" y="${py+6}" fill="#101827" font-size="16" font-weight="800">${esc(fmt(price))}</text>`;
+    }
+
+    svg+=`<text x="${L}" y="${H-15}" fill="#a9bad4" font-size="16">${esc(chartTimeLabel(candles[0][0]))}</text>
+    <text x="${W-R}" y="${H-15}" text-anchor="end" fill="#a9bad4" font-size="16">${esc(chartTimeLabel(candles[candles.length-1][0]))}</text></svg>`;
+
+    return `<details class="chart-details"><summary>View candlestick chart${withEma?" + EMA 21":""}</summary>
+    <div class="chart-wrap">
+    <button type="button" class="chart-fullscreen">⛶ Open chart in full screen</button>
+    ${svg}
+    <div class="chart-legend">
+    <span><i class="legend-dot" style="background:${zoneColor}"></i>${bullish?"Bullish":"Bearish"} OB zone</span>
+    <span><i class="legend-dot" style="background:#e8efff"></i>Current scan price</span>
+    <span><i class="legend-dot" style="background:#21c58e"></i>Bullish candle</span>
+    <span><i class="legend-dot" style="background:#ff647c"></i>Bearish candle</span>
+    ${withEma?'<span><i class="legend-dot" style="background:#f5c451"></i>EMA 21</span>':""}
+    </div></div></details>`;
+}
+
+function btcRelationshipHtml(r) {
+    const relationship=String(r.btc_relationship||"NEUTRAL").toUpperCase();
+    const cls=["ALIGNED","FOLLOWING","OPPOSING"].includes(relationship)
+        ? relationship.toLowerCase() : "neutral";
+    const correlation=r.btc_correlation_pct;
+    const correlationText=correlation===null||correlation===undefined
+        ? "Correlation —" : `Correlation ${fmt(correlation)}%`;
+    return `<div class="item"><small>BTC RELATIONSHIP</small><div class="btc-rel-wrap"><span class="btc-rel ${cls}">${esc(relationship)}</span><small>${correlationText}</small></div></div>`;
+}
+
+function card(r) {
+    const direction=r.direction==="Bullish"?"bull":"bear";
+    return `<article class="card">
+    <div class="top"><div>
+    <button type="button" class="coin-open" data-symbol="${esc(r.symbol)}">${esc(r.symbol)}</button>
+    <div class="exchange">BINANCE · ${esc(r.timeframe)} · BOS ${esc(r.bos_time)}</div>
+    </div><span class="tag ${direction}">${esc(String(r.direction).toUpperCase())} OB</span></div>
+    <div class="grid">
+    <div class="item"><small>SCAN PRICE</small><strong>${fmt(r.price)}</strong></div>
+    <div class="item"><small>ZONE LOW – HIGH</small><strong>${fmt(r.zone_low)} – ${fmt(r.zone_high)}</strong></div>
+    <div class="item"><small>PRICE POSITION</small><strong>${esc(r.position)}</strong></div>
+    <div class="item"><small>ZONE STATUS</small><strong>${esc(r.status)}</strong></div>
+    ${btcRelationshipHtml(r)}
+    </div>
+    <div class="distance"><span>Distance to order block</span><strong>${fmt(r.distance_pct)}%</strong></div>
+    ${chartSvg(r,false)}</article>`;
+}
+
+function emaCard(r) {
+    const direction=r.direction==="Bullish"?"bull":"bear";
+    return `<article class="card">
+    <div class="top"><div>
+    <button type="button" class="coin-open" data-symbol="${esc(r.symbol)}">${esc(r.symbol)}</button>
+    <div class="exchange">BINANCE · 1h · BOS ${esc(r.bos_time)}</div>
+    </div><span class="tag ${direction}">${esc(String(r.direction).toUpperCase())} OB</span></div>
+    <div class="grid">
+    <div class="item"><small>SCAN PRICE</small><strong>${fmt(r.price)}</strong></div>
+    <div class="item"><small>EMA 21</small><strong>${fmt(r.ema21)}</strong></div>
+    <div class="item"><small>OB ZONE LOW – HIGH</small><strong>${fmt(r.zone_low)} – ${fmt(r.zone_high)}</strong></div>
+    <div class="item"><small>PRICE POSITION</small><strong>${esc(r.position)}</strong></div>
+    ${btcRelationshipHtml(r)}
+    </div>
+    <div class="distance"><span>Distance to OB</span><strong>${fmt(r.distance_pct)}%</strong></div>
+    <div class="distance"><span>Distance to EMA 21</span><strong>${fmt(r.ema_distance_pct)}%</strong></div>
+    ${chartSvg(r,true)}</article>`;
+}
+
+function showTab(direction) {
+    currentTab=direction;
+    $("bullTab").classList.toggle("active",direction==="Bullish");
+    $("bearTab").classList.toggle("active",direction==="Bearish");
+    const filtered=latestResults.filter(r=>r.direction===direction);
+    $("results").innerHTML=filtered.length?filtered.map(card).join(""):`<div class="empty">No ${direction.toLowerCase()} order blocks found in this scan.</div>`;
+}
+function updateTabs(results) {
+    $("bullCount").textContent=results.filter(r=>r.direction==="Bullish").length;
+    $("bearCount").textContent=results.filter(r=>r.direction==="Bearish").length;
+    showTab(currentTab);
+    updateTopOpportunities();
+}
+function showEmaTab(direction) {
+    currentEmaTab=direction;
+    $("emaBullTab").classList.toggle("active",direction==="Bullish");
+    $("emaBearTab").classList.toggle("active",direction==="Bearish");
+    const filtered=latestEmaResults.filter(r=>r.direction===direction);
+    $("emaResults").innerHTML=filtered.length?filtered.map(emaCard).join(""):`<div class="empty">No ${direction.toLowerCase()} OB + EMA 21 matches found in this scan.</div>`;
+}
+function updateEmaTabs(results) {
+    $("emaBullCount").textContent=results.filter(r=>r.direction==="Bullish").length;
+    $("emaBearCount").textContent=results.filter(r=>r.direction==="Bearish").length;
+    showEmaTab(currentEmaTab);
+    updateTopOpportunities();
+}
+$("bullTab").addEventListener("click",()=>showTab("Bullish"));
+$("bearTab").addEventListener("click",()=>showTab("Bearish"));
+$("emaBullTab").addEventListener("click",()=>showEmaTab("Bullish"));
+$("emaBearTab").addEventListener("click",()=>showEmaTab("Bearish"));
+
+function formatEta(seconds) {
+    if(seconds===null||seconds===undefined||!Number.isFinite(Number(seconds))) return "Calculating time remaining…";
+    const s=Math.max(0,Math.ceil(Number(seconds)));
+    if(s<60) return `About ${s}s remaining`;
+    return `About ${Math.floor(s/60)}m ${s%60}s remaining`;
+}
+
+function updateProgress(prefix,job) {
+    const percent=Math.max(0,Math.min(100,Number(job.percent||0)));
+    $(prefix+"Progress").classList.add("active");
+    $(prefix+"Percent").textContent=`${percent}%`;
+    $(prefix+"ProgressFill").style.width=`${percent}%`;
+    $(prefix+"ProgressCount").textContent=`${job.scanned||0} / ${job.total||"…"} pairs scanned`;
+    $(prefix+"ProgressEta").textContent=job.status==="completed"?"Finished":formatEta(job.eta_seconds);
+    $(prefix+"ProgressStatus").textContent=job.status==="completed"?"Scan completed":job.status==="error"?"Scan failed":"Scanning live market data…";
+    const retryNode=$(prefix+"RetryInfo");
+    if(retryNode) retryNode.textContent=`Retries: ${job.retry_count||0} · Failed: ${job.error_count||0}`;
+}
+
+async function runProgressScan(startUrl,prefix) {
+    const startResponse=await fetch(startUrl,{cache:"no-store"});
+    const startData=await startResponse.json();
+    if(!startResponse.ok||!startData.job_id) throw new Error(startData.error||"Could not start scan.");
+    while(true) {
+        await new Promise(resolve=>setTimeout(resolve,900));
+        const statusResponse=await fetch(`/api/scan/status/${encodeURIComponent(startData.job_id)}`,{cache:"no-store"});
+        const job=await statusResponse.json();
+        if(!statusResponse.ok) throw new Error(job.error||"Could not read scan progress.");
+        updateProgress(prefix,job);
+        if(Array.isArray(job.results_partial)) {
+            if(prefix==="main" && job.results_partial.length) { latestResults=job.results_partial; updateTabs(latestResults); }
+            if(prefix==="ema" && job.results_partial.length) { latestEmaResults=job.results_partial; updateEmaTabs(latestEmaResults); }
+        }
+        if(job.status==="error") throw new Error(job.error||"Scan failed.");
+        if(job.status==="completed") return job.data;
+    }
+}
+
+async function scan() {
+    if(scanning) return;
+    const btn=$("scan");scanning=true;btn.disabled=true;
+    $("state").textContent="Scanning BINANCE…";$("error").textContent="";
+    $("results").innerHTML='<div class="empty">Scanning BINANCE markets. Progress is shown above.</div>';
+    $("mainProgress").classList.add("active");
+    $("mainProgressStatus").textContent="Starting scan…";$("mainPercent").textContent="0%";
+    $("mainProgressFill").style.width="0%";$("mainProgressCount").textContent="0 pairs scanned";
+    $("mainProgressEta").textContent="Calculating time remaining…";
+    try {
+        const data=await runProgressScan(`/api/scan/start?timeframe=${encodeURIComponent($("tf").value)}&limit=${encodeURIComponent($("limit").value)}`,"main");
+        if(!Array.isArray(data.results)) throw new Error("The server response has no results list.");
+        latestResults=data.results;
+        $("total").textContent=data.total??data.results.length;
+        $("scanned").textContent=Object.values(data.scanned||{}).reduce((sum,v)=>sum+Number(v||0),0);
+        $("updated").textContent=(data.updated||"Unknown").replace(" UTC","");
+        $("state").textContent=data.cached?"Showing cached BINANCE scan":"BINANCE scan complete";
+        updateTabs(latestResults);
+        if(Array.isArray(data.errors)&&data.errors.length) $("error").textContent=`Retries: ${data.retry_count||0} · Failed pairs: ${data.failed_count||data.errors.length}\n`+data.errors.join("\n");
+    } catch(error) {
+        $("state").textContent="Scan error";
+        $("results").innerHTML='<div class="empty">The scan could not be completed. Please try again.</div>';
+        $("error").textContent=error.message;console.error("Scanner error:",error);
+        $("mainProgressStatus").textContent="Scan failed";
+    } finally {scanning=false;btn.disabled=false;}
+}
+
+async function scanObEma() {
+    if(emaScanning) return;
+    const btn=$("emaScan");emaScanning=true;btn.disabled=true;
+    $("emaState").textContent="Scanning BINANCE 1h markets…";$("emaError").textContent="";
+    $("emaResults").innerHTML='<div class="empty">Checking order blocks and EMA 21. Progress is shown above.</div>';
+    $("emaProgress").classList.add("active");
+    $("emaProgressStatus").textContent="Starting scan…";$("emaPercent").textContent="0%";
+    $("emaProgressFill").style.width="0%";$("emaProgressCount").textContent="0 pairs scanned";
+    $("emaProgressEta").textContent="Calculating time remaining…";
+    try {
+        const data=await runProgressScan(`/api/ob-ema-scan/start?limit=${encodeURIComponent($("emaLimit").value)}`,"ema");
+        if(!Array.isArray(data.results)) throw new Error("The server response has no results list.");
+        latestEmaResults=data.results;
+        $("emaTotal").textContent=data.total??data.results.length;
+        $("emaScanned").textContent=Object.values(data.scanned||{}).reduce((sum,v)=>sum+Number(v||0),0);
+        $("emaUpdated").textContent=(data.updated||"Unknown").replace(" UTC","");
+        $("emaState").textContent=data.cached?"Showing cached OB + EMA scan":"OB + EMA scan complete";
+        updateEmaTabs(latestEmaResults);
+        if(Array.isArray(data.errors)&&data.errors.length) $("emaError").textContent=`Retries: ${data.retry_count||0} · Failed pairs: ${data.failed_count||data.errors.length}\n`+data.errors.join("\n");
+    } catch(error) {
+        $("emaState").textContent="Scan error";
+        $("emaResults").innerHTML='<div class="empty">The OB + EMA scan could not be completed. Please try again.</div>';
+        $("emaError").textContent=error.message;console.error("OB + EMA scanner error:",error);
+        $("emaProgressStatus").textContent="Scan failed";
+    } finally {emaScanning=false;btn.disabled=false;}
+}
+$("scan").addEventListener("click",scan);
+$("emaScan").addEventListener("click",scanObEma);
+
+/* TOP OPPORTUNITIES RANKING */
+function buildTopOpportunityRows(){
+    const rows=new Map();
+    const add=(symbol,direction,score,source,tf,reason,extra={})=>{
+        if(!symbol||!['Bullish','Bearish'].includes(direction)||!Number.isFinite(Number(score)))return;
+        const key=`${symbol}|${direction}`;
+        if(!rows.has(key))rows.set(key,{symbol,direction,signals:[],score:0,timeframes:[],reasons:[],extra:{}});
+        const row=rows.get(key);
+        row.signals.push({source,score:Number(score)});
+        if(tf&&!row.timeframes.includes(tf))row.timeframes.push(tf);
+        if(reason&&!row.reasons.includes(reason))row.reasons.push(reason);
+        Object.assign(row.extra,extra);
+    };
+    latestResults.forEach(r=>{
+        const distance=Number(r.distance_pct);
+        const score=Math.max(60,Math.min(82,72+(Number.isFinite(distance)?(1-distance)*7:0)));
+        add(r.symbol,r.direction,score,'Order Block',r.timeframe||$('tf')?.value,`Price is ${Number.isFinite(distance)?fmt(distance)+'% from the active order block':'near an active order block'}`,{price:r.price,zone_low:r.zone_low,zone_high:r.zone_high});
+    });
+    latestEmaResults.forEach(r=>{
+        const d1=Number(r.distance_pct),d2=Number(r.ema_distance_pct);
+        const score=Math.max(65,Math.min(90,76+(2-(Number.isFinite(d1)?d1:1)-(Number.isFinite(d2)?d2:1))*5));
+        add(r.symbol,r.direction,score,'OB + EMA 21','1h',`Near both an active order block and EMA 21`,{price:r.price,ema21:r.ema21,zone_low:r.zone_low,zone_high:r.zone_high});
+    });
+    latestPatternResults.forEach(r=>{
+        if(r.status==='Broken'||!['Bullish','Bearish'].includes(r.direction))return;
+        const confidence=Number(r.confidence)||0;
+        const score=Math.min(95,confidence+(r.status==='Confirmed'?8:0));
+        add(r.symbol,r.direction,score,'Pattern',r.timeframe||$('patternTf')?.value,`${r.pattern} · ${r.status}`,{price:r.price,pattern:r.pattern,status:r.status,levels:r.levels});
+    });
+    return [...rows.values()].map(row=>{
+        row.signals.sort((a,b)=>b.score-a.score);
+        row.score=Math.min(99,Math.round(row.signals[0].score+Math.max(0,row.signals.length-1)*5));
+        row.sources=row.signals.map(x=>x.source);
+        return row;
+    }).sort((a,b)=>b.score-a.score||b.signals.length-a.signals.length);
+}
+function topOpportunityCard(r,index){
+    const bullish=r.direction==='Bullish';
+    const color=bullish?'quant-direction-bull':'quant-direction-bear';
+    const bar=bullish?'score-bull':'score-bear';
+    const extra=r.extra||{};
+    const details=[];
+    if(extra.price!=null)details.push(`<div class="item"><small>PRICE</small><strong>${fmt(extra.price)}</strong></div>`);
+    if(extra.ema21!=null)details.push(`<div class="item"><small>EMA 21</small><strong>${fmt(extra.ema21)}</strong></div>`);
+    if(extra.zone_low!=null&&extra.zone_high!=null)details.push(`<div class="item"><small>OB ZONE</small><strong>${fmt(extra.zone_low)} – ${fmt(extra.zone_high)}</strong></div>`);
+    if(extra.entry!=null)details.push(`<div class="item"><small>REFERENCE ENTRY</small><strong>${fmt(extra.entry)}</strong></div>`);
+    if(extra.stop!=null)details.push(`<div class="item"><small>REFERENCE STOP</small><strong>${fmt(extra.stop)}</strong></div>`);
+    if(extra.target!=null)details.push(`<div class="item"><small>REFERENCE TARGET</small><strong>${fmt(extra.target)}</strong></div>`);
+    const chips=r.sources.map(x=>`<span class="source-chip">${esc(x)}</span>`).join('');
+    const reason=r.reasons.slice(0,3).join(' · ');
+    return `<article class="top-opportunity">
+      <div class="top"><div><button type="button" class="coin-open" data-symbol="${esc(r.symbol)}">${index+1}. ${esc(r.symbol)}</button><div class="exchange">BINANCE · ${esc(r.timeframes.join(' / ')||'Latest scan')}</div></div><span class="tag ${bullish?'bull':'bear'}">${bullish?'LONG':'SHORT'}</span></div>
+      <div class="top-score ${color}">${r.score} / 100</div><div class="score-line"><div class="${bar}" style="width:${r.score}%"></div></div>
+      <div class="source-list">${chips}<span class="source-chip">${r.signals.length} confirming source${r.signals.length===1?'':'s'}</span></div>
+      ${details.length?`<div class="grid">${details.join('')}</div>`:''}
+      <div class="reason">${esc(reason)}</div>
+    </article>`;
+}
+function updateTopOpportunities(){
+    const all=buildTopOpportunityRows();
+    const longs=all.filter(x=>x.direction==='Bullish').length;
+    const shorts=all.filter(x=>x.direction==='Bearish').length;
+    $('topTotal').textContent=all.length;$('topLong').textContent=longs;$('topShort').textContent=shorts;
+    const min=Number($('topMinScore')?.value||60),direction=$('topDirectionFilter')?.value||'All';
+    const filtered=all.filter(x=>x.score>=min&&(direction==='All'||x.direction===direction)).slice(0,30);
+    $('topSourceInfo').textContent=`${latestResults.length} OB · ${latestEmaResults.length} OB+EMA · ${latestPatternResults.length} patterns`;
+    $('topUpdated').textContent=all.length?'Ranking from latest scanner results':'Waiting for scanner results';
+    $('topResults').innerHTML=filtered.length?filtered.map(topOpportunityCard).join(''):'<div class="empty">No candidates match these filters yet. Run the Order Block, OB + EMA 21 or Pattern scanner, or lower the minimum score.</div>';
+}
+$('refreshTopButton').addEventListener('click',updateTopOpportunities);
+$('topDirectionFilter').addEventListener('change',updateTopOpportunities);
+$('topMinScore').addEventListener('change',updateTopOpportunities);
+
+
+/* MARKET OVERVIEW */
+let marketTimeframe="1h";
+let marketRequestRunning=false;
+
+function displayMarketOverview(data) {
+    if(!data||!data.status) return;
+    if(data.status==="error") {
+        $("marketDirection").textContent="ERROR";
+        $("marketStatus").textContent="Market scan failed";
+        $("marketError").textContent=data.error||"Unknown market scan error";
+        return;
+    }
+    if(data.condition) {
+        const condition=data.condition.toLowerCase();
+        $("marketDirection").textContent=data.condition;
+        $("marketCondition").className="market-condition "+condition;
+        $("marketRising").textContent=fmt(data.rising);
+        $("marketFalling").textContent=fmt(data.falling);
+        $("marketUnchanged").textContent=fmt(data.unchanged);
+        $("marketRisingPct").textContent=`${data.rising_pct}% of scanned pairs`;
+        $("marketFallingPct").textContent=`${data.falling_pct}% of scanned pairs`;
+        $("marketUnchangedPct").textContent=`${data.unchanged_pct}% of scanned pairs`;
+        $("marketScanned").textContent=fmt(data.scanned);
+        $("marketTotal").textContent=fmt(data.total_pairs);
+        $("marketErrors").textContent=fmt(data.errors);
+        $("marketUpdated").textContent=data.updated||"—";
+        $("marketUpBar").style.width=data.rising_pct+"%";
+        $("marketDownBar").style.width=data.falling_pct+"%";
+        $("marketFlatBar").style.width=data.unchanged_pct+"%";
+        $("marketStatus").textContent=data.status==="refreshing"?"Refreshing market data — showing previous completed results":"Market overview completed";
+    }
+    if(data.status==="scanning") {
+        $("marketDirection").textContent="SCANNING";
+        $("marketStatus").textContent="Checking all active BINANCE USDT perpetual pairs…";
+    }
+    if(data.status==="refreshing") $("marketStatus").textContent="Refreshing market data — previous results remain visible";
+    const retryText=data.retry_count?` · successful retries: ${data.retry_count}`:"";
+    const failed=(data.error_details||[]).slice(0,8);
+    $("marketError").textContent=(Number(data.errors||0)>0?`${data.errors} pairs still failed after retries${retryText}. `:"")+(failed.length?failed.join("\n"):"");
+}
+
+async function loadMarketOverview() {
+    if(marketRequestRunning) return;
+    marketRequestRunning=true;
+    try {
+        const response=await fetch(`/api/market-overview?timeframe=${encodeURIComponent(marketTimeframe)}`,{cache:"no-store"});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error||"Market overview request failed");
+        displayMarketOverview(data);
+    } catch(error) {
+        $("marketStatus").textContent="Connection problem";
+        $("marketError").textContent=error.message;
+        console.error("Market overview:",error);
+    } finally {marketRequestRunning=false;}
+}
+
+document.querySelectorAll("[data-market-tf]").forEach(button=>{
+    button.addEventListener("click",()=>{
+        marketTimeframe=button.dataset.marketTf;
+        document.querySelectorAll("[data-market-tf]").forEach(item=>item.classList.toggle("active",item===button));
+        $("marketDirection").textContent="LOADING";
+        $("marketCondition").className="market-condition neutral";
+        $("marketStatus").textContent=`Loading ${marketTimeframe} market overview…`;
+        $("marketError").textContent="";
+        loadMarketOverview();
+    });
+});
+
+setInterval(()=>{
+    if($("marketScanner").classList.contains("active")) loadMarketOverview();
+},5000);
+
+/* ---------------------------------------------------------
+   QUANT ANALYSIS HELPERS
+--------------------------------------------------------- */
+
+function pick(obj,keys,fallback=null) {
+    if(!obj||typeof obj!=="object") return fallback;
+    for(const key of keys) {
+        if(obj[key]!==undefined&&obj[key]!==null) return obj[key];
+    }
+    return fallback;
+}
+
+function quantNumber(obj,keys) {
+    const value=pick(obj,keys,null);
+    return value===null?"—":fmt(value);
+}
+
+function quantDirectionClass(direction) {
+    const d=String(direction||"").toLowerCase();
+    if(d.includes("bull")||d==="long") return "quant-direction-bull";
+    if(d.includes("bear")||d==="short") return "quant-direction-bear";
+    return "quant-direction-neutral";
+}
+
+function quantRow(label,value) {
+    return `<div class="quant-row"><span>${esc(label)}</span><strong>${esc(value??"—")}</strong></div>`;
+}
+
+/* FIX: BTC endpoint returns an object keyed by timeframe inside data.analysis. */
+function getQuantAnalyses(data) {
+    if (Array.isArray(data)) return data;
+
+    const source = pick(
+        data,
+        ["analysis", "analyses", "results", "timeframes", "data"],
+        []
+    );
+
+    if (Array.isArray(source)) return source;
+
+    if (source && typeof source === "object") {
+        return ["15m", "1h", "4h"]
+            .filter(tf => source[tf] && typeof source[tf] === "object")
+            .map(tf => ({
+                ...source[tf],
+                timeframe: pick(source[tf], ["timeframe", "tf"], tf)
+            }));
+    }
+
+    return [];
+}
+
+function renderBtcQuant(data) {
+    const analyses=getQuantAnalyses(data);
+    if(!Array.isArray(analyses)||!analyses.length) {
+        $("btcQuantResults").innerHTML='<div class="empty">BTC analysis returned no timeframe results.</div>';
+        $("btcQuantOverall").textContent="NO DATA";
+        return;
+    }
+
+    /* FIX: also look for the overall trend inside data.analysis when provided there. */
+    const overall = pick(
+        data,
+        ["overall_trend", "overall_direction", "trend", "direction"],
+        pick(
+            data?.analysis,
+            ["overall_trend", "overall_direction", "trend", "direction"],
+            null
+        )
+    );
+    $("btcQuantOverall").textContent=overall||"BTC analysis completed";
+    $("btcQuantOverall").className=quantDirectionClass(overall);
+    $("btcQuantUpdated").textContent="Latest available completed-candle analysis";
+
+    $("btcQuantResults").innerHTML=analyses.map(a=>{
+        const tf=pick(a,["timeframe","tf"],"Timeframe");
+        const direction=pick(a,["trend","direction","bias","signal"],"Neutral");
+        const bull=pick(a,["bullish_score","long_score","bull_score"],null);
+        const bear=pick(a,["bearish_score","short_score","bear_score"],null);
+        const score=pick(a,["score","strength"],null);
+        const ema21=pick(a,["ema21","ema_21"],null);
+        const ema50=pick(a,["ema50","ema_50"],null);
+        const ema200=pick(a,["ema200","ema_200"],null);
+        const rsi=pick(a,["rsi","RSI"],null);
+        const macd=pick(a,["macd","macd_value"],null);
+        const macdSignal=pick(a,["macd_signal","signal_line"],null);
+        const volume=pick(a,["volume_ratio","volume_strength","volume_ratio_pct"],null);
+        const atr=pick(a,["atr","atr_value"],null);
+        const support=pick(a,["support","support_level"],null);
+        const resistance=pick(a,["resistance","resistance_level"],null);
+        const price=pick(a,["price","current_price"],null);
+        const longEntry=pick(a,["long_entry","entry_long"],null);
+        const longStop=pick(a,["long_stop","stop_long"],null);
+        const longTarget=pick(a,["long_target","target_long"],null);
+        const shortEntry=pick(a,["short_entry","entry_short"],null);
+        const shortStop=pick(a,["short_stop","stop_short"],null);
+        const shortTarget=pick(a,["short_target","target_short"],null);
+
+        return `<article class="quant-card">
+        <h3>BTC · ${esc(tf)}</h3>
+        <div class="${quantDirectionClass(direction)}" style="font-size:18px;font-weight:800;margin-bottom:10px">${esc(direction)}</div>
+        ${quantRow("Current price",price===null?"—":fmt(price))}
+        ${quantRow("EMA 21",ema21===null?"—":fmt(ema21))}
+        ${quantRow("EMA 50",ema50===null?"—":fmt(ema50))}
+        ${quantRow("EMA 200",ema200===null?"—":fmt(ema200))}
+        ${quantRow("RSI",rsi===null?"—":fmt(rsi))}
+        ${quantRow("MACD",macd===null?"—":fmt(macd))}
+        ${quantRow("MACD signal",macdSignal===null?"—":fmt(macdSignal))}
+        ${quantRow("Volume ratio",volume===null?"—":fmt(volume))}
+        ${quantRow("ATR",atr===null?"—":fmt(atr))}
+        ${quantRow("Support",support===null?"—":fmt(support))}
+        ${quantRow("Resistance",resistance===null?"—":fmt(resistance))}
+        ${bull!==null?quantRow("Bullish score",fmt(bull)): ""}
+        ${bear!==null?quantRow("Bearish score",fmt(bear)): ""}
+        ${score!==null?quantRow("Overall score",fmt(score)): ""}
+        ${longEntry!==null?quantRow("Long reference entry",fmt(longEntry)): ""}
+        ${longStop!==null?quantRow("Long reference stop",fmt(longStop)): ""}
+        ${longTarget!==null?quantRow("Long reference target",fmt(longTarget)): ""}
+        ${shortEntry!==null?quantRow("Short reference entry",fmt(shortEntry)): ""}
+        ${shortStop!==null?quantRow("Short reference stop",fmt(shortStop)): ""}
+        ${shortTarget!==null?quantRow("Short reference target",fmt(shortTarget)): ""}
+        </article>`;
+    }).join("");
+}
+
+async function analyseBtc() {
+    const btn=$("btcQuantButton");
+    btn.disabled=true;
+    $("btcQuantError").textContent="";
+    $("btcQuantOverall").textContent="ANALYSING BTC…";
+    $("btcQuantResults").innerHTML='<div class="quant-loading">Loading BTC 15m, 1h and 4h analysis…</div>';
+    try {
+        const response=await fetch("/api/quant/btc",{cache:"no-store"});
+        const data=await response.json();
+        if(!response.ok) throw new Error(data.error||"BTC quant request failed.");
+        renderBtcQuant(data);
+    } catch(error) {
+        $("btcQuantOverall").textContent="ANALYSIS ERROR";
+        $("btcQuantResults").innerHTML='<div class="empty">BTC analysis could not be loaded.</div>';
+        $("btcQuantError").textContent=error.message;
+    } finally {btn.disabled=false;}
+}
+$("btcQuantButton").addEventListener("click",analyseBtc);
+
+/* ALTCOIN QUANT RESULTS */
+function quantScore(r,direction) {
+    const keys=direction==="Bullish"
+        ?["bullish_score","long_score","bull_score","score"]
+        :["bearish_score","short_score","bear_score","score"];
+    return Number(pick(r,keys,0))||0;
+}
+
+function quantOpportunityCard(r,direction) {
+    const score=quantScore(r,direction);
+    const symbol=pick(r,["symbol","coin","pair"],"Unknown pair");
+    const price=pick(r,["price","current_price"],null);
+    const rsi=pick(r,["rsi"],null);
+    const macd=pick(r,["macd"],null);
+    const ema21=pick(r,["ema21","ema_21"],null);
+    const ema50=pick(r,["ema50","ema_50"],null);
+    const ema200=pick(r,["ema200","ema_200"],null);
+    const volume=pick(r,["volume_ratio","volume_strength"],null);
+    const btc=pick(r,["btc_relationship","btc_alignment","btc_trend","btc_direction"],null);
+    const btcCorrelation=pick(r,["btc_correlation_pct"],null);
+    const entry=pick(r,["entry","entry_price","long_entry","short_entry"],null);
+    const stop=pick(r,["stop_loss","stop","long_stop","short_stop"],null);
+    const target=pick(r,["target","take_profit","long_target","short_target"],null);
+    const directionClass=direction==="Bullish"?"bull":"bear";
+    const barClass=direction==="Bullish"?"score-bull":"score-bear";
+
+    return `<article class="quant-opportunity">
+    <div class="top">
+        <div>
+            <button type="button" class="coin-open" data-symbol="${esc(symbol)}">${esc(symbol)}</button>
+            <div class="exchange">BINANCE · ${esc(pick(r,["timeframe"],$("altQuantTf").value))}</div>
+        </div>
+        <span class="tag ${directionClass}">${direction.toUpperCase()}</span>
+    </div>
+    <div class="quant-score ${direction==="Bullish"?"quant-direction-bull":"quant-direction-bear"}">${fmt(score)} / 100</div>
+    <div class="score-line"><div class="${barClass}" style="width:${Math.max(0,Math.min(100,score))}%"></div></div>
+    <div class="grid">
+        <div class="item"><small>PRICE</small><strong>${price===null?"—":fmt(price)}</strong></div>
+        <div class="item"><small>RSI</small><strong>${rsi===null?"—":fmt(rsi)}</strong></div>
+        <div class="item"><small>MACD</small><strong>${macd===null?"—":fmt(macd)}</strong></div>
+        <div class="item"><small>VOLUME RATIO</small><strong>${volume===null?"—":fmt(volume)}</strong></div>
+        <div class="item"><small>EMA 21</small><strong>${ema21===null?"—":fmt(ema21)}</strong></div>
+        <div class="item"><small>EMA 50</small><strong>${ema50===null?"—":fmt(ema50)}</strong></div>
+        <div class="item"><small>EMA 200</small><strong>${ema200===null?"—":fmt(ema200)}</strong></div>
+        <div class="item"><small>BTC RELATIONSHIP</small><strong>${btc===null?"—":esc(String(btc).toUpperCase())}</strong></div>
+        <div class="item"><small>BTC CORRELATION</small><strong>${btcCorrelation===null?"—":fmt(btcCorrelation)+"%"}</strong></div>
+    </div>
+    <div class="distance"><span>Reference entry</span><strong>${entry===null?"—":fmt(entry)}</strong></div>
+    <div class="distance"><span>Reference stop-loss</span><strong>${stop===null?"—":fmt(stop)}</strong></div>
+    <div class="distance"><span>Reference target</span><strong>${target===null?"—":fmt(target)}</strong></div>
+    </article>`;
+}
+
+function showQuantTab(direction) {
+    currentQuantTab=direction;
+    $("quantBullTab").classList.toggle("active",direction==="Bullish");
+    $("quantBearTab").classList.toggle("active",direction==="Bearish");
+    const data=direction==="Bullish"?latestQuantBull:latestQuantBear;
+    $("quantAltResults").innerHTML=data.length
+        ?data.map(r=>quantOpportunityCard(r,direction)).join("")
+        :`<div class="empty">No ${direction.toLowerCase()} opportunities returned in this scan.</div>`;
+}
+
+function updateQuantTabs() {
+    $("quantBullCount").textContent=latestQuantBull.length;
+    $("quantBearCount").textContent=latestQuantBear.length;
+    $("quantBullTotal").textContent=latestQuantBull.length;
+    $("quantBearTotal").textContent=latestQuantBear.length;
+    showQuantTab(currentQuantTab);
+    updateTopOpportunities();
+}
+$("quantBullTab").addEventListener("click",()=>showQuantTab("Bullish"));
+$("quantBearTab").addEventListener("click",()=>showQuantTab("Bearish"));
+
+function updateQuantProgress(job) {
+    const percent=Math.max(0,Math.min(100,Number(job.percent||0)));
+    $("quantProgress").classList.add("active");
+    $("quantPercent").textContent=percent+"%";
+    $("quantProgressFill").style.width=percent+"%";
+    $("quantProgressCount").textContent=`${job.scanned||0} / ${job.total||"…"} pairs scanned`;
+    $("quantProgressEta").textContent=job.status==="completed"?"Finished":formatEta(job.eta_seconds);
+    $("quantProgressStatus").textContent=job.status==="completed"?"Quant scan completed":job.status==="error"?"Scan failed":"Analysing altcoin indicators…";
+}
+
+function unpackQuantResults(job) {
+    const data=job.data||job.results_data||{};
+    const bull=pick(data,["bullish","bullish_results","long","long_opportunities"],pick(job,["bullish","bullish_results"],[]));
+    const bear=pick(data,["bearish","bearish_results","short","short_opportunities"],pick(job,["bearish","bearish_results"],[]));
+    return {
+        bullish:Array.isArray(bull)?bull:[],
+        bearish:Array.isArray(bear)?bear:[],
+        scanned:pick(data,["scanned","checked"],pick(job,["scanned"],0))
+    };
+}
+
+async function runQuantAltScan() {
+    if(quantScanning) return;
+    quantScanning=true;
+    const btn=$("altQuantButton");
+    btn.disabled=true;
+    $("quantAltError").textContent="";
+    $("quantState").textContent="Starting altcoin quant scan…";
+    $("quantAltResults").innerHTML='<div class="empty">Scanning BINANCE altcoins. Progress is shown above.</div>';
+    $("quantProgress").classList.add("active");
+    $("quantProgressStatus").textContent="Starting scan…";
+    $("quantPercent").textContent="0%";
+    $("quantProgressFill").style.width="0%";
+    $("quantProgressCount").textContent="0 pairs scanned";
+    $("quantProgressEta").textContent="Calculating time remaining…";
+
+    try {
+        const timeframe=$("altQuantTf").value;
+        const limit=$("altQuantLimit").value;
+        const startResponse=await fetch(`/api/quant/alts/start?timeframe=${encodeURIComponent(timeframe)}&limit=${encodeURIComponent(limit)}`,{cache:"no-store"});
+        const startData=await startResponse.json();
+        if(!startResponse.ok||!startData.job_id) throw new Error(startData.error||"Could not start altcoin quant scan.");
+
+        let completedJob=null;
+        while(true) {
+            await new Promise(resolve=>setTimeout(resolve,1000));
+            const response=await fetch(`/api/quant/status/${encodeURIComponent(startData.job_id)}`,{cache:"no-store"});
+            const job=await response.json();
+            if(!response.ok) throw new Error(job.error||"Could not read quant scan progress.");
+            updateQuantProgress(job);
+            if(job.status==="error") throw new Error(job.error||"Altcoin quant scan failed.");
+            if(job.status==="completed") {completedJob=job;break;}
+        }
+
+        const result=unpackQuantResults(completedJob);
+        latestQuantBull=result.bullish;
+        latestQuantBear=result.bearish;
+        $("quantScanned").textContent=fmt(result.scanned);
+        $("quantState").textContent=`${timeframe} quant scan completed`;
+        updateQuantTabs();
+
+    } catch(error) {
+        $("quantState").textContent="Quant scan error";
+        $("quantAltResults").innerHTML='<div class="empty">The quant scan could not be completed. Please try again.</div>';
+        $("quantAltError").textContent=error.message;
+        $("quantProgressStatus").textContent="Scan failed";
+        console.error("Quant scan error:",error);
+    } finally {
+        quantScanning=false;
+        btn.disabled=false;
+    }
+}
+$("altQuantButton").addEventListener("click",runQuantAltScan);
+
+/* PATTERN SCANNER */
+function patternChartSvg(r) {
+  const candles=(r.chart_candles||[]).filter(c=>Array.isArray(c)&&c.length>=5);
+  if(candles.length<2) return '<div class="empty">Chart data unavailable</div>';
+  const levels=r.levels||{};
+  const vals=candles.flatMap(c=>[Number(c[2]),Number(c[3])]).filter(Number.isFinite);
+  Object.values(levels).forEach(v=>{if(Number.isFinite(Number(v))) vals.push(Number(v));});
+  (Array.isArray(r.segments)?r.segments:[]).forEach(seg=>{if(Number.isFinite(Number(seg.y1)))vals.push(Number(seg.y1));if(Number.isFinite(Number(seg.y2)))vals.push(Number(seg.y2));});
+  let min=Math.min(...vals),max=Math.max(...vals),span=max-min||Math.abs(max)*.01||1;
+  min-=span*.09;max+=span*.09;
+  const W=1400,H=650,L=105,R=175,T=38,B=58,pw=W-L-R,ph=H-T-B;
+  const x=i=>L+(i+.5)*pw/candles.length, y=v=>T+(max-v)/(max-min)*ph;
+  const step=pw/candles.length,bw=Math.max(4,Math.min(15,step*.68));
+  let s=`<svg class="price-chart pattern-price-chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(r.pattern)} high-resolution marked candlestick chart">`;
+  // Price grid and readable axis labels.
+  for(let k=0;k<=5;k++){
+    const yy=T+k*ph/5,v=max-k*(max-min)/5;
+    s+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#34445e" stroke-width="1.4"/>`;
+    s+=`<text x="${L-12}" y="${yy+6}" fill="#c1cee3" font-size="17" text-anchor="end">${esc(fmt(v))}</text>`;
+  }
+  // Subtle vertical guides improve candle separation on phone screens.
+  candles.forEach((c,i)=>{
+    const o=+c[1],hi=+c[2],lo=+c[3],cl=+c[4],col=cl>=o?'#20d6a0':'#ff657d',xx=x(i);
+    s+=`<line x1="${xx}" y1="${y(hi)}" x2="${xx}" y2="${y(lo)}" stroke="${col}" stroke-width="2.6" stroke-linecap="round"/>`;
+    const top=y(Math.max(o,cl)),height=Math.max(3,y(Math.min(o,cl))-top);
+    s+=`<rect x="${xx-bw/2}" y="${top}" width="${bw}" height="${height}" rx="1.4" fill="${col}" stroke="${col}" stroke-width="1.2"/>`;
+  });
+  // Draw actual detected sloping boundaries and formation structure.
+  (Array.isArray(r.segments)?r.segments:[]).forEach(seg=>{
+    const x1i=Math.max(0,Math.min(candles.length-1,Number(seg.x1)||0));
+    const x2i=Math.max(0,Math.min(candles.length-1,Number(seg.x2)||0));
+    const y1v=Number(seg.y1),y2v=Number(seg.y2);
+    if(!Number.isFinite(y1v)||!Number.isFinite(y2v)) return;
+    const col=String(seg.color||'#f5c451');
+    s+=`<line x1="${x(x1i)}" y1="${y(y1v)}" x2="${x(x2i)}" y2="${y(y2v)}" stroke="${col}" stroke-width="4" stroke-linecap="round"/>`;
+  });
+  const line=(key,label,color,dash='9 6')=>{
+    const v=Number(levels[key]);
+    if(Number.isFinite(v)){
+      const yy=y(v);
+      s+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="${color}" stroke-width="3" stroke-dasharray="${dash}"/>`;
+      s+=`<rect x="${W-R+8}" y="${yy-15}" width="${R-14}" height="30" rx="6" fill="#17243a" stroke="${color}" stroke-width="1.4"/>`;
+      s+=`<text x="${W-R+16}" y="${yy+5}" fill="${color}" font-size="15" font-weight="700">${label}</text>`;
+    }
+  };
+  line('neckline','NECKLINE','#f5c451');line('resistance','RESISTANCE','#ff647c');line('support','SUPPORT','#21d6a0');
+  line('head','HEAD','#8eb8ff');line('left_shoulder','LEFT SHOULDER','#a8c7ff');line('right_shoulder','RIGHT SHOULDER','#a8c7ff');
+  line('top1','TOP 1','#ff647c');line('top2','TOP 2','#ff647c');line('bottom1','BOTTOM 1','#21d6a0');line('bottom2','BOTTOM 2','#21d6a0');
+  s+=`<text x="${L}" y="${H-17}" fill="#c1cee3" font-size="16">Older candles</text><text x="${W-R}" y="${H-17}" text-anchor="end" fill="#c1cee3" font-size="16">Latest completed candle</text>`;
+  s+='</svg>';
+  return `<details class="chart-details pattern-chart-details" open><summary>High-visibility ${esc(r.timeframe)} chart · ${candles.length} candles · tap to collapse</summary><div class="chart-wrap"><button type="button" class="chart-fullscreen">⛶ Expand chart full screen</button>${s}<div class="chart-legend pattern-chart-legend"><span>Green candles = close above open</span><span>Red candles = close below open</span><span>Dashed lines = detected pattern levels</span></div></div></details>`;
+}
+function patternCard(r) {
+  const cls=r.direction==='Bullish'?'bull':r.direction==='Bearish'?'bear':'';
+  const status=String(r.stage||({Forming:'Emerging',Approaching:'Approaching',Confirmed:'Breakout',Broken:'Invalidated'}[r.status]||r.status||'Emerging'));
+  const target=r.target_price?`<div class="item"><small>MEASURED-MOVE TARGET</small><strong>${fmt(r.target_price)}</strong></div>`:'';
+  const invalidation=r.invalidation?`<div class="item"><small>INVALIDATION LEVEL</small><strong>${fmt(r.invalidation)}</strong></div>`:'';
+  const volume=`<div class="item"><small>VOLUME CONFIRMATION</small><strong>${r.volume_confirmation?'Yes':'No'} · ${fmt(r.volume_ratio)}×</strong></div>`;
+  const triangleStats=(r.triangle_engine?`<div class="item"><small>UPPER / LOWER TOUCHES</small><strong>${Number(r.touches_upper)||0} / ${Number(r.touches_lower)||0}</strong></div><div class="item"><small>OPENING HEIGHT</small><strong>${fmt(r.opening_height)}</strong></div><div class="item"><small>APEX IN</small><strong>${Number(r.apex_bars_remaining)||0} bars</strong></div>`:'');
+  const trend=`<div class="item"><small>MARKET TREND</small><strong>${esc(r.trend_context||'—')}</strong></div>`;
+  const score=Number(r.confidence)||0;
+  const age=Number.isFinite(Number(r.pattern_age_bars))?`${Number(r.pattern_age_bars)} candles ago`:'—';
+  const scoreColor=score>=82?'#20d6a0':score>=70?'#f5c451':'#ff9b68';
+  return `<article class="card"><div class="top"><div><button type="button" class="coin-open" data-symbol="${esc(r.symbol)}" data-timeframe="${esc(r.timeframe)}">${esc(r.symbol)}</button><div class="exchange">BINANCE · ${esc(r.timeframe)} · ${esc(r.pattern)}</div></div><span class="tag ${cls}">${esc(status.toUpperCase())}</span></div><div class="grid"><div class="item"><small>PATTERN</small><strong>${esc(r.pattern)}</strong></div><div class="item"><small>DIRECTION</small><strong>${esc(r.direction)}</strong></div><div class="item"><small>SCAN PRICE</small><strong>${fmt(r.price)}</strong></div><div class="item"><small>STRUCTURE AGE</small><strong>${age}</strong></div><div class="item"><small>QUALITY SCORE</small><strong>${score} / 100</strong></div>${target}${invalidation}${volume}${trend}${triangleStats}</div><div style="height:7px;background:#26354b;border-radius:8px;overflow:hidden;margin:10px 0"><div style="height:100%;width:${Math.max(0,Math.min(100,score))}%;background:${scoreColor}"></div></div><div class="note">${esc(r.detail||'Detected from completed-candle price structure.')}<br><small>Measured-move target is a technical estimate, not a prediction. No verified historical win rate is available yet.</small></div>${patternChartSvg(r)}</article>`;
+}
+function renderPatternResults(){
+  const type=$('patternTypeFilter')?.value||'All';
+  const direction=$('patternDirectionFilter')?.value||'All';
+  const stage=$('patternStageFilter')?.value||'All';
+  const minimum=Number($('patternScoreFilter')?.value||70);
+  const filtered=latestPatternResults.filter(r=>(type==='All'||r.pattern===type)&&(direction==='All'||r.direction===direction)&&(stage==='All'||(r.stage||'Emerging')===stage)&&(Number(r.confidence)||0)>=minimum);
+  $('patternFilterSummary').textContent=`Showing ${filtered.length} of ${latestPatternResults.length} detected patterns · minimum quality ${minimum}/100`;
+  $('patternResults').innerHTML=filtered.length?filtered.map(patternCard).join(''):'<div class="empty">No patterns match these filters. Try lowering the quality score or changing the filters.</div>';
+}
+function setupPatternFilters(){
+  const names=['Head & Shoulders','Inverse Head & Shoulders','Double Top','Double Bottom','Triple Top','Triple Bottom','Ascending Triangle','Descending Triangle','Symmetrical Triangle','Rising Wedge','Falling Wedge','Channel Up','Channel Down','Bull Flag','Bear Flag','Bull Pennant','Bear Pennant','Bullish Rectangle','Bearish Rectangle','Cup & Handle','Inverse Cup & Handle','Broadening Top','Broadening Bottom','Horizontal Resistance','Horizontal Support','Rounding Bottom'];
+  const select=$('patternTypeFilter');
+  if(select && select.options.length===1) names.forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;select.appendChild(option);});
+  ['patternTypeFilter','patternDirectionFilter','patternStageFilter','patternScoreFilter'].forEach(id=>$(id)?.addEventListener('change',renderPatternResults));
+}
+setupPatternFilters();
+function updatePatternProgress(job){const p=Math.max(0,Math.min(100,Number(job.percent||0)));$('patternProgress').classList.add('active');$('patternPercent').textContent=p+'%';$('patternProgressFill').style.width=p+'%';$('patternProgressCount').textContent=`${job.scanned||0} / ${job.total||'…'} pairs scanned`; $('patternProgressEta').textContent=job.status==='completed'?'Finished':formatEta(job.eta_seconds);$('patternProgressStatus').textContent=job.status==='completed'?'Pattern scan completed':job.status==='error'?'Scan failed':'Scanning BINANCE patterns…';$('patternRetryInfo').textContent=`Retry attempts: ${job.retry_count||0} · Awaiting final recovery check: ${job.error_count||0}`;}
+async function runPatternScan(){if(patternScanning)return;patternScanning=true;const btn=$('patternScanButton');btn.disabled=true;$('patternError').textContent='';$('patternState').textContent='Starting pattern scan…';$('patternResults').innerHTML='<div class="empty">Scanning BINANCE pairs. Results will appear as pairs finish.</div>';$('patternProgress').classList.add('active');$('patternProgressStatus').textContent='Starting scan…';$('patternPercent').textContent='0%';$('patternProgressFill').style.width='0%';$('patternProgressCount').textContent='0 pairs scanned';$('patternProgressEta').textContent='Calculating time remaining…';
+try{const tf=$('patternTf').value,limit=$('patternLimit').value;const start=await fetch(`/api/patterns/start?timeframe=${encodeURIComponent(tf)}&limit=${encodeURIComponent(limit)}`,{cache:'no-store'});const startData=await start.json();if(!start.ok||!startData.job_id)throw new Error(startData.error||'Could not start pattern scan.');let completed=null;while(true){await new Promise(resolve=>setTimeout(resolve,900));const res=await fetch(`/api/scan/status/${encodeURIComponent(startData.job_id)}`,{cache:'no-store'});const job=await res.json();if(!res.ok)throw new Error(job.error||'Could not read pattern scan progress.');updatePatternProgress(job);if(Array.isArray(job.results_partial)){latestPatternResults=job.results_partial;renderPatternResults();updateTopOpportunities();}if(job.status==='error')throw new Error(job.error||'Pattern scan failed.');if(job.status==='completed'){completed=job;break;}}
+const data=completed.data||{};latestPatternResults=Array.isArray(data.results)?data.results:[];$('patternTotal').textContent=latestPatternResults.length;$('patternScanned').textContent=data.scanned??completed.scanned??0;$('patternFailures').textContent=`${data.retry_count||0} retries · ${data.recovered_count||0} recovered · ${data.failed_count||0} failed`; $('patternState').textContent=`${tf} pattern scan completed`;renderPatternResults();updateTopOpportunities();if(data.errors?.length)$('patternError').textContent='Still failed after retries:\n'+data.errors.join('\n');
+}catch(err){$('patternState').textContent='Pattern scan error';$('patternError').textContent=err.message;$('patternProgressStatus').textContent='Scan failed';}finally{patternScanning=false;btn.disabled=false;}}
+$('patternScanButton').addEventListener('click',runPatternScan);
+
+
+// Long/short zone scanner — independent from every existing scanner.
+let zoneResults=[], zoneDirection='Long', zoneBusy=false;
+function zoneChart(r){
+ const cs=r.chart_candles||[]; if(!cs.length)return '<div class="empty">Chart unavailable for this pair.</div>';
+ const W=920,H=390,L=16,R=92,T=22,B=82,priceBottom=H-B,volTop=priceBottom+15;
+ const highs=cs.map(c=>Number(c[2])),lows=cs.map(c=>Number(c[3]));
+ const max=Math.max(...highs,Number(r.upper)),min=Math.min(...lows,Number(r.lower)),span=Math.max(max-min,1e-12);
+ const x=i=>L+i*(W-L-R)/Math.max(1,cs.length-1),y=v=>T+(max-v)*(priceBottom-T)/span;
+ const green=r.direction==='Long',fill=green?'rgba(8,153,129,.22)':'rgba(242,54,69,.22)',stroke=green?'#089981':'#f23645';
+ const maxVol=Math.max(1,...cs.map(c=>Number(c[5])||0));
+ let grid=''; for(let k=0;k<=4;k++){let v=max-span*k/4,yy=y(v);grid+=`<line x1="${L}" y1="${yy}" x2="${W-R}" y2="${yy}" stroke="#29384c" stroke-width="1"/><text x="${W-R+8}" y="${yy+4}" fill="#aab7ca" font-size="11">${fmt(v)}</text>`;}
+ let candles=cs.map((c,i)=>{let xx=x(i),o=y(Number(c[1])),hi=y(Number(c[2])),lo=y(Number(c[3])),cl=y(Number(c[4])),up=Number(c[4])>=Number(c[1]),col=up?'#20c997':'#f05b70',bw=Math.max(2,Math.min(7,(W-L-R)/cs.length*.62));return `<line x1="${xx}" y1="${hi}" x2="${xx}" y2="${lo}" stroke="${col}" stroke-width="1.25"/><rect x="${xx-bw/2}" y="${Math.min(o,cl)}" width="${bw}" height="${Math.max(1.5,Math.abs(cl-o))}" rx=".6" fill="${col}"/>`;}).join('');
+ let volumes=cs.map((c,i)=>{let xx=x(i),v=(Number(c[5])||0)/maxVol*54,up=Number(c[4])>=Number(c[1]),col=up?'rgba(32,201,151,.55)':'rgba(240,91,112,.55)',bw=Math.max(2,Math.min(7,(W-L-R)/cs.length*.62));return `<rect x="${xx-bw/2}" y="${H-15-v}" width="${bw}" height="${v}" fill="${col}"/>`;}).join('');
+ const zx=Math.max(L,x(Math.max(0,Number(r.zone_start_index||0)))),zy=y(Number(r.upper)),ly=y(Number(r.lower)),py=y(Number(r.price));
+ const zoneWidth=Math.max(5,W-R-zx),contactMarks=(r.contact_indices||[]).map(i=>{if(i<0||i>=cs.length)return '';let c=cs[i],xx=x(i),yy=green?y(Number(c[3])):y(Number(c[2]));return `<circle cx="${xx}" cy="${yy}" r="4.2" fill="${stroke}" stroke="#f4f7fb" stroke-width="1.2"/>`;}).join('');
+ const zoneLabel=green?'LONG / BULLISH ORDER BLOCK':'SHORT / BEARISH ORDER BLOCK';
+ const balance=Number(r.ob_balance_pct||0);
+ return `<div class="chart-wrap"><svg class="price-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${zoneLabel} candlestick chart with price and volume scale">${grid}<rect x="${zx}" y="${Math.min(zy,ly)}" width="${zoneWidth}" height="${Math.max(3,Math.abs(ly-zy))}" fill="${fill}" stroke="${stroke}" stroke-width="1.4" stroke-dasharray="7 4"/><line x1="${L}" y1="${py}" x2="${W-R}" y2="${py}" stroke="#f5c451" stroke-width="1.3" stroke-dasharray="5 4"/><g>${candles}</g><g>${contactMarks}</g><line x1="${L}" y1="${priceBottom+7}" x2="${W-R}" y2="${priceBottom+7}" stroke="#3b4a60"/>${volumes}<text x="${L+5}" y="${T+13}" fill="${stroke}" font-size="13" font-weight="700">${zoneLabel} · VOLUME BALANCE ${balance.toFixed(1)}%</text><text x="${W-R+8}" y="${Math.max(T+12,zy+4)}" fill="${stroke}" font-size="11">Upper ${fmt(r.upper)}</text><text x="${W-R+8}" y="${Math.min(priceBottom-4,ly+4)}" fill="${stroke}" font-size="11">Lower ${fmt(r.lower)}</text><text x="${W-R+8}" y="${Math.max(T+12,py-7)}" fill="#f5c451" font-size="11">Price ${fmt(r.price)}</text><text x="${L}" y="${H-3}" fill="#9eacc0" font-size="10">Older candles</text><text x="${W-R}" y="${H-3}" fill="#9eacc0" font-size="10" text-anchor="end">Latest</text><text x="${L+4}" y="${H-21}" fill="#9eacc0" font-size="10">VOLUME</text></svg><div class="chart-legend"><span><i style="background:${stroke}"></i>${green?'Bullish order block':'Bearish order block'}</span><span>Yellow dashed = current price</span><span>Circle = order-block candle</span><span>Bars below = volume</span></div></div>`;
+}
+function zoneCard(r){let cls=r.direction==='Long'?'bull':'bear';let side=r.direction==='Long'?'BULLISH / DEMAND':'BEARISH / SUPPLY';let inside=Boolean(r.inside_zone)||Number(r.distance_pct)===0;return `<article class="card zone-result-card"><div class="top"><div><button type="button" class="coin-open" data-open-new="1" data-symbol="${esc(r.symbol)}" data-timeframe="${esc(r.timeframe)}">${esc(r.symbol)}</button><div class="exchange">BINANCE perpetual · ${esc(r.timeframe)} · ${side}</div></div><span class="tag ${cls}">ACTIVE ORDER BLOCK</span></div><div class="grid"><div class="item"><small>LIVE / LAST PRICE</small><strong>${fmt(r.price)}</strong></div><div class="item"><small>ORDER-BLOCK RANGE</small><strong>${fmt(r.lower)} – ${fmt(r.upper)}</strong></div><div class="item"><small>PRICE POSITION</small><strong>${inside?'Inside zone':(Number(r.price)<Number(r.lower)?'Below zone':'Above zone')}</strong></div><div class="item"><small>${inside?'DISTANCE':'DISTANCE TO ZONE'}</small><strong>${inside?'0.00%':Number(r.distance_pct).toFixed(2)+'%'}</strong></div><div class="item"><small>OB CANDLE AGE</small><strong>${r.zone_age_bars} candles ago</strong></div><div class="item"><small>BOS AGE</small><strong>${r.bos_age_bars} candles ago</strong></div><div class="item"><small>OB VOLUME (3 CANDLES)</small><strong>${fmt(r.ob_volume)}</strong></div><div class="item"><small>VOLUME BALANCE</small><strong>${Number(r.ob_balance_pct||0).toFixed(1)}%</strong></div><div class="item"><small>ATR (10)</small><strong>${fmt(r.atr)}</strong></div></div><div style="margin:10px 0 4px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-bottom:5px"><span>HIGH-VOLUME SIDE: ${fmt(r.ob_high_volume)}</span><span>LOW-VOLUME SIDE: ${fmt(r.ob_low_volume)}</span></div><div style="height:9px;border-radius:8px;overflow:hidden;background:#f23645;display:flex"><div style="height:100%;width:${(Number(r.ob_high_volume||0)+Number(r.ob_low_volume||0))>0?Number(r.ob_high_volume||0)/(Number(r.ob_high_volume||0)+Number(r.ob_low_volume||0))*100:50}%;background:#089981"></div></div></div><div class="note">${r.direction==='Long'?'Bullish order block created after a close above a confirmed swing high.':'Bearish order block created after a close below a confirmed swing low.'} Volume split and balance percentage follow the supplied Pine source calculation. Invalidated blocks are excluded when price wicks through the far edge. The zone is the full range of the source OB candle.</div><details class="chart-details" open><summary>Candlestick chart with order-block boundaries</summary>${zoneChart(r)}</details></article>`;}
+
+function renderZones(){let rows=zoneResults.filter(r=>r.direction===zoneDirection).slice().sort((a,b)=>{const ai=Boolean(a.inside_zone)||Number(a.distance_pct)===0,bi=Boolean(b.inside_zone)||Number(b.distance_pct)===0;if(ai!==bi)return ai?-1:1;const d=Number(a.distance_pct||0)-Number(b.distance_pct||0);if(Math.abs(d)>1e-9)return d;return Number(a.bos_age_bars||999999)-Number(b.bos_age_bars||999999);});$('zoneResults').innerHTML=rows.length?rows.map(zoneCard).join(''):`<div class="empty">No ${zoneDirection.toLowerCase()} order blocks found for this scan.</div>`;}
+$('zoneLongTab').addEventListener('click',()=>{zoneDirection='Long';$('zoneLongTab').classList.add('active');$('zoneShortTab').classList.remove('active');renderZones();});
+$('zoneShortTab').addEventListener('click',()=>{zoneDirection='Short';$('zoneShortTab').classList.add('active');$('zoneLongTab').classList.remove('active');renderZones();});
+async function runZoneScan(){if(zoneBusy)return;zoneBusy=true;let btn=$('zoneScanButton');btn.disabled=true;$('zoneError').textContent='';zoneResults=[];renderZones();$('zoneProgress').classList.add('active');$('zoneProgressStatus').textContent='Starting BINANCE scan…';$('zonePercent').textContent='0%';$('zoneProgressFill').style.width='0%';
+ try{let tf=$('zoneTf').value,limit=$('zoneLimit').value,construction=$('zoneConstruction').value,zones=$('zoneCountSetting').value;let res=await fetch(`/api/zones/start?timeframe=${encodeURIComponent(tf)}&limit=${encodeURIComponent(limit)}&construction=${construction}&zones=${zones}`);let start=await res.json();if(!res.ok||!start.job_id)throw new Error(start.error||'Could not start scan');while(true){await new Promise(r=>setTimeout(r,1000));let q=await fetch(`/api/scan/status/${encodeURIComponent(start.job_id)}`,{cache:'no-store'}),job=await q.json();if(!q.ok)throw new Error(job.error||'Could not read scan status');let pct=Math.max(0,Math.min(100,Number(job.percent||0)));$('zonePercent').textContent=pct+'%';$('zoneProgressFill').style.width=pct+'%';$('zoneProgressCount').textContent=`${job.scanned||0} / ${job.total||'…'} pairs scanned`;$('zoneProgressEta').textContent=job.status==='completed'?'Finished':job.eta_seconds==null?'Calculating…':`About ${Math.max(1,Math.ceil(job.eta_seconds/60))} min remaining`;$('zoneProgressStatus').textContent=job.status==='completed'?'Scan completed':'Scanning BINANCE USDT perpetuals…';if(Array.isArray(job.results_partial)){zoneResults=job.results_partial;renderZoneCounts();renderZones();}if(job.status==='error')throw new Error(job.error||'Scan failed');if(job.status==='completed'){zoneResults=job.data?.results||[];renderZoneCounts();renderZones();if(job.data?.errors?.length)$('zoneError').textContent='Some pairs could not be scanned after retries:\n'+job.data.errors.join('\n');break;}}}catch(e){$('zoneError').textContent=e.message;$('zoneProgressStatus').textContent='Scan failed';}finally{zoneBusy=false;btn.disabled=false;}}
+function renderZoneCounts(){let longs=zoneResults.filter(r=>r.direction==='Long').length,shorts=zoneResults.filter(r=>r.direction==='Short').length;$('zoneTotal').textContent=zoneResults.length;$('zoneLong').textContent=longs;$('zoneShort').textContent=shorts;$('zoneLongCount').textContent=longs;$('zoneShortCount').textContent=shorts;}
+$('zoneScanButton').addEventListener('click',runZoneScan);
+
+</script>
+</body>
+</html>
