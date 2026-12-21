@@ -2531,7 +2531,7 @@ def start_pattern_scan():
 # ---------------------------------------------------------
 # LONG / SHORT ZONE SCANNER (independent manual scanner)
 # ---------------------------------------------------------
-ZONE_TIMEFRAMES = ["5m", "15m", "30m", "1h", "2h", "4h", "1d"]
+ZONE_TIMEFRAMES = ["5m", "15m", "30m", "1h", "2h", "4h", "1d", "ANY TIME"]
 
 
 def detect_price_action_order_blocks(candles, price, symbol, timeframe,
@@ -2715,41 +2715,91 @@ def detect_price_action_order_blocks(candles, price, symbol, timeframe,
 
 
 def run_zone_scan_job(job_id, timeframe, limit, construction_length=10, zone_count=5):
-    exchange = make_exchange(); results=[]; errors=[]; retries_total=0
+    """Run the manual Long/Short zone scan on one timeframe or all five."""
+    exchange = make_exchange()
+    results = []
+    retries_total = 0
     try:
-        ranked = get_ranked_symbols(exchange, limit); total=len(ranked)
-        update_job(job_id,total=total,scanned=0,percent=0)
-        started=time.time(); failed=[]
-        for index, (_,symbol,price) in enumerate(ranked,1):
+        ranked = get_ranked_symbols(exchange, limit)
+        scan_timeframes = ["15m", "30m", "1h", "4h", "1d"] if timeframe == "ANY TIME" else [timeframe]
+        total = len(ranked) * len(scan_timeframes)
+        update_job(job_id, total=total, scanned=0, percent=0)
+        started = time.time()
+        failed = []
+        completed = 0
+
+        # Keep the same ranked symbol universe, and scan every requested
+        # timeframe independently so each result retains its own timeframe.
+        for tf in scan_timeframes:
+            for _, symbol, price in ranked:
+                try:
+                    candles, retries = fetch_ohlcv_retry(exchange, symbol, tf, 180)
+                    retries_total += retries
+                    results.extend(detect_price_action_order_blocks(
+                        candles, float(price), symbol, tf,
+                        construction_length, zone_count
+                    ))
+                except Exception as exc:
+                    failed.append((symbol, price, tf))
+
+                completed += 1
+                elapsed = max(.1, time.time() - started)
+                eta = int(elapsed / completed * (total - completed)) if total else 0
+                results.sort(key=lambda r: (
+                    not r.get('inside_zone', False), r['distance_pct'],
+                    r.get('bos_age_bars', 999999), r['symbol'], r['timeframe']
+                ))
+                update_job(
+                    job_id, scanned=completed, total=total,
+                    percent=int(completed / total * 100) if total else 100,
+                    eta_seconds=eta, results_partial=list(results),
+                    retry_count=retries_total, error_count=len(failed)
+                )
+                time.sleep(.12)
+
+        recovered = 0
+        remaining = []
+        for symbol, price, tf in failed:
             try:
-                candles,retries=fetch_ohlcv_retry(exchange,symbol,timeframe,180)
-                retries_total += retries
-                results.extend(detect_price_action_order_blocks(candles,float(price),symbol,timeframe,construction_length,zone_count))
+                candles, retries = fetch_ohlcv_retry(exchange, symbol, tf, 180, attempts=3)
+                retries_total += retries + 1
+                results.extend(detect_price_action_order_blocks(
+                    candles, float(price), symbol, tf,
+                    construction_length, zone_count
+                ))
+                recovered += 1
             except Exception as exc:
-                failed.append((symbol,price)); errors.append(f"{symbol}: {str(exc)[:90]}")
-            elapsed=max(.1,time.time()-started); eta=int(elapsed/index*(total-index)) if total else 0
-            results.sort(key=lambda r:(not r.get('inside_zone', False), r['distance_pct'], r.get('bos_age_bars', 999999), r['symbol']))
-            update_job(job_id,scanned=index,total=total,percent=int(index/total*100) if total else 100,
-                eta_seconds=eta,results_partial=list(results),retry_count=retries_total,error_count=len(errors))
-            time.sleep(.12)
-        recovered=0; remaining=[]
-        for symbol,price in failed:
-            try:
-                candles,retries=fetch_ohlcv_retry(exchange,symbol,timeframe,180,attempts=3)
-                retries_total += retries+1
-                results.extend(detect_price_action_order_blocks(candles,float(price),symbol,timeframe,construction_length,zone_count)); recovered+=1
-            except Exception as exc: remaining.append(f"{symbol}: {str(exc)[:90]}")
+                remaining.append(f"{symbol} ({tf}): {str(exc)[:90]}")
             time.sleep(.5)
-        results.sort(key=lambda r:(not r.get('inside_zone', False), r['distance_pct'], r.get('bos_age_bars', 999999), r['symbol']))
-        data={"results":results,"timeframe":timeframe,"scanned":total,"total":len(results),
-            "retry_count":retries_total,"recovered_count":recovered,"failed_count":len(remaining),
-            "errors":remaining[:20],"updated":datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")}
-        update_job(job_id,status="completed",percent=100,scanned=total,total=total,eta_seconds=0,
-            data=data,results_partial=results,retry_count=retries_total,error_count=len(remaining))
-    except Exception as exc: update_job(job_id,status="error",error=str(exc)[:200])
+
+        results.sort(key=lambda r: (
+            not r.get('inside_zone', False), r['distance_pct'],
+            r.get('bos_age_bars', 999999), r['symbol'], r['timeframe']
+        ))
+        data = {
+            "results": results,
+            "timeframe": timeframe,
+            "timeframes": scan_timeframes,
+            "scanned": total,
+            "total": len(results),
+            "retry_count": retries_total,
+            "recovered_count": recovered,
+            "failed_count": len(remaining),
+            "errors": remaining[:30],
+            "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        }
+        update_job(
+            job_id, status="completed", percent=100, scanned=total, total=total,
+            eta_seconds=0, data=data, results_partial=results,
+            retry_count=retries_total, error_count=len(remaining)
+        )
+    except Exception as exc:
+        update_job(job_id, status="error", error=str(exc)[:200])
     finally:
-        try: exchange.close()
-        except Exception: pass
+        try:
+            exchange.close()
+        except Exception:
+            pass
 
 
 @app.route("/api/zones/start")
