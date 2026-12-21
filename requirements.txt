@@ -1,0 +1,6 @@
+Flask
+gunicorn
+ccxt
+pandas
+numpy
+requests
