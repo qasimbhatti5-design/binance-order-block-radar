@@ -609,6 +609,8 @@ def scan_binance(timeframe, limit, progress_callback=None):
 
         retry_total = 0
         for index, (_, symbol, price) in enumerate(ranked, start=1):
+            if progress_callback and not progress_callback(index - 1, len(ranked), list(output), retry_total, len(errors)):
+                break
             try:
                 candles, retries_used = fetch_ohlcv_retry(
                     exchange, symbol, timeframe, 150
@@ -667,6 +669,8 @@ def scan_ob_ema(limit, progress_callback=None):
 
         retry_total = 0
         for index, (_, symbol, price) in enumerate(ranked, start=1):
+            if progress_callback and not progress_callback(index - 1, len(ranked), list(output), retry_total, len(errors)):
+                break
             try:
                 candles, retries_used = fetch_ohlcv_retry(
                     exchange, symbol, "1h", 150
@@ -755,6 +759,23 @@ def index():
     return render_template("index.html")
 
 
+def job_cancel_requested(job_id):
+    with JOBS_LOCK:
+        return bool(JOBS.get(job_id, {}).get("cancel_requested"))
+
+
+@app.route("/api/scan/stop/<job_id>", methods=["POST"])
+def stop_scan_job(job_id):
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            return jsonify({"error": "Scan job not found"}), 404
+        if job.get("status") == "running":
+            job["cancel_requested"] = True
+            job["status"] = "stopping"
+    return jsonify({"status": "stopping"})
+
+
 def update_job(job_id, **values):
     with JOBS_LOCK:
         if job_id in JOBS:
@@ -794,6 +815,7 @@ def run_scan_job(job_id, scanner, cache_key, timeframe, limit):
                 eta_seconds=remaining, results_partial=partial_results or [],
                 retry_count=retry_count, error_count=error_count
             )
+            return not job_cancel_requested(job_id)
 
         if scanner == "ema":
             results, errors, count = scan_ob_ema(limit, progress)
@@ -845,6 +867,12 @@ def run_scan_job(job_id, scanner, cache_key, timeframe, limit):
                 "time": time.time(),
                 "data": data
             })
+
+        if job_cancel_requested(job_id):
+            data["results"] = data.get("results", [])
+            update_job(job_id, status="cancelled", percent=100, eta_seconds=0,
+                       data=data, results_partial=data["results"])
+            return
 
         count = int(data.get("scanned", {}).get("BINANCE", 0))
         with JOBS_LOCK:
@@ -1620,6 +1648,23 @@ def quant_btc():
 # QUANT ALTCOIN SCANNER
 # ---------------------------------------------------------
 
+def quant_cancel_requested(job_id):
+    with QUANT_JOBS_LOCK:
+        return bool(QUANT_JOBS.get(job_id, {}).get("cancel_requested"))
+
+
+@app.route("/api/quant/stop/<job_id>", methods=["POST"])
+def stop_quant_job(job_id):
+    with QUANT_JOBS_LOCK:
+        job = QUANT_JOBS.get(job_id)
+        if not job:
+            return jsonify({"error": "Quant scan job not found"}), 404
+        if job.get("status") == "running":
+            job["cancel_requested"] = True
+            job["status"] = "stopping"
+    return jsonify({"status": "stopping"})
+
+
 def update_quant_job(job_id, **values):
     with QUANT_JOBS_LOCK:
         if job_id in QUANT_JOBS:
@@ -1660,6 +1705,11 @@ def run_quant_alt_scan(job_id, timeframe, limit):
         )
 
         for index, (_, symbol, ticker_price) in enumerate(ranked, start=1):
+            if quant_cancel_requested(job_id):
+                update_quant_job(job_id, status="cancelled", eta_seconds=0,
+                                 data={"bullish": bullish, "bearish": bearish,
+                                       "scanned": index - 1})
+                return
             try:
                 candles, _retries_used = fetch_ohlcv_retry(
                     exchange, symbol, timeframe, 230
@@ -1761,6 +1811,12 @@ def run_quant_alt_scan(job_id, timeframe, limit):
             ),
             reverse=True
         )
+
+        if quant_cancel_requested(job_id):
+            update_quant_job(job_id, status="cancelled", eta_seconds=0,
+                             data={"bullish": bullish[:30], "bearish": bearish[:30],
+                                   "scanned": QUANT_JOBS.get(job_id, {}).get("scanned", 0)})
+            return
 
         data = {
             "status": "completed",
@@ -2398,6 +2454,10 @@ def run_pattern_scan_job(job_id, timeframe, limit):
         failed_symbols = []
         max_structure_age = {"1h": 30, "4h": 20, "1d": 12}.get(timeframe, 20)
         for index, (_, symbol, price) in enumerate(ranked, start=1):
+            if job_cancel_requested(job_id):
+                update_job(job_id, status="cancelled", eta_seconds=0,
+                           results_partial=list(output))
+                return
             try:
                 candles, retries = fetch_ohlcv_retry(exchange, symbol, timeframe, 180)
                 retries_total += retries
@@ -2453,11 +2513,19 @@ def run_pattern_scan_job(job_id, timeframe, limit):
                            eta_seconds=eta, results_partial=list(output),
                            retry_count=retries_total, error_count=len(errors))
                 time.sleep(0.15)
+        if job_cancel_requested(job_id):
+            update_job(job_id, status="cancelled", eta_seconds=0,
+                       results_partial=list(output))
+            return
         # A final recovery pass retries symbols that still failed after the
         # per-request retries. This keeps the scan moving while recovering misses.
         recovered = 0
         remaining_errors = []
         for retry_index, (symbol, price) in enumerate(failed_symbols, start=1):
+            if job_cancel_requested(job_id):
+                update_job(job_id, status="cancelled", eta_seconds=0,
+                           results_partial=list(output))
+                return
             try:
                 candles, retries = fetch_ohlcv_retry(exchange, symbol, timeframe, 180, attempts=3)
                 retries_total += retries + 1
@@ -2732,6 +2800,10 @@ def run_zone_scan_job(job_id, timeframe, limit, construction_length=10, zone_cou
         # timeframe independently so each result retains its own timeframe.
         for tf in scan_timeframes:
             for _, symbol, price in ranked:
+                if job_cancel_requested(job_id):
+                    update_job(job_id, status="cancelled", eta_seconds=0,
+                               results_partial=list(results))
+                    return
                 try:
                     candles, retries = fetch_ohlcv_retry(exchange, symbol, tf, 180)
                     retries_total += retries
@@ -2760,6 +2832,10 @@ def run_zone_scan_job(job_id, timeframe, limit, construction_length=10, zone_cou
         recovered = 0
         remaining = []
         for symbol, price, tf in failed:
+            if job_cancel_requested(job_id):
+                update_job(job_id, status="cancelled", eta_seconds=0,
+                           results_partial=list(results))
+                return
             try:
                 candles, retries = fetch_ohlcv_retry(exchange, symbol, tf, 180, attempts=3)
                 retries_total += retries + 1
@@ -2772,6 +2848,10 @@ def run_zone_scan_job(job_id, timeframe, limit, construction_length=10, zone_cou
                 remaining.append(f"{symbol} ({tf}): {str(exc)[:90]}")
             time.sleep(.5)
 
+        if job_cancel_requested(job_id):
+            update_job(job_id, status="cancelled", eta_seconds=0,
+                       results_partial=list(results))
+            return
         results.sort(key=lambda r: (
             not r.get('inside_zone', False), r['distance_pct'],
             r.get('bos_age_bars', 999999), r['symbol'], r['timeframe']
