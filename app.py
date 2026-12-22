@@ -2788,10 +2788,15 @@ def run_zone_scan_job(job_id, timeframe, limit, construction_length=10, zone_cou
     results = []
     retries_total = 0
     try:
-        ranked = get_ranked_symbols(exchange, limit)
+        # Hard-cap the Long/Short Zone universe to the exact coin count selected
+        # in the UI. ANY TIME multiplies timeframe tasks, not unique coins.
+        ranked = list(get_ranked_symbols(exchange, limit))[:int(limit)]
+        selected_coin_count = len({symbol for _, symbol, _ in ranked})
         scan_timeframes = ["15m", "30m", "1h", "4h", "1d"] if timeframe == "ANY TIME" else [timeframe]
-        total = len(ranked) * len(scan_timeframes)
-        update_job(job_id, total=total, scanned=0, percent=0)
+        total = selected_coin_count * len(scan_timeframes)
+        update_job(job_id, total=total, scanned=0, percent=0,
+                   requested_coin_limit=int(limit), selected_coins=selected_coin_count,
+                   timeframes=scan_timeframes)
         started = time.time()
         failed = []
         completed = 0
@@ -2860,6 +2865,8 @@ def run_zone_scan_job(job_id, timeframe, limit, construction_length=10, zone_cou
             "results": results,
             "timeframe": timeframe,
             "timeframes": scan_timeframes,
+            "requested_coin_limit": int(limit),
+            "selected_coin_count": selected_coin_count,
             "scanned": total,
             "total": len(results),
             "retry_count": retries_total,
@@ -2892,7 +2899,8 @@ def start_zone_scan():
     job_id=uuid.uuid4().hex
     with JOBS_LOCK:
         JOBS[job_id]={"status":"running","scanned":0,"total":0,"percent":0,"eta_seconds":None,
-            "started_at":time.time(),"data":None,"results_partial":[],"retry_count":0,"error_count":0}
+            "started_at":time.time(),"data":None,"results_partial":[],"retry_count":0,"error_count":0,
+            "requested_coin_limit":limit,"selected_coins":0,"timeframes":[]}
     try:
         construction_length=max(3,min(50,int(request.args.get("construction","10"))))
         zone_count=max(1,min(30,int(request.args.get("zones","5"))))
