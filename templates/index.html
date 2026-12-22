@@ -338,7 +338,7 @@ button:disabled{opacity:.6;cursor:wait}
 <label for="limit">COINS TO SCAN</label>
 <select id="limit"><option>10</option><option>25</option><option>200</option><option>400</option><option>500</option><option>600</option><option>700</option><option>800</option><option>1000</option></select>
 </div>
-<button id="scan">Scan BINANCE</button>
+<button id="scan">Scan BINANCE</button><button id="mainStopButton" type="button" disabled>Stop Scan</button>
 </section>
 
 <div class="progress-box" id="mainProgress">
@@ -372,7 +372,7 @@ button:disabled{opacity:.6;cursor:wait}
 <label for="emaLimit">COINS TO SCAN</label>
 <select id="emaLimit"><option>10</option><option>25</option><option>200</option><option>400</option><option>500</option><option>600</option><option>700</option><option>800</option><option>1000</option></select>
 </div>
-<button id="emaScan">Scan OB + EMA 21</button>
+<button id="emaScan">Scan OB + EMA 21</button><button id="emaStopButton" type="button" disabled>Stop Scan</button>
 </section>
 
 <div class="progress-box" id="emaProgress">
@@ -499,7 +499,7 @@ button:disabled{opacity:.6;cursor:wait}
                     <option selected>500</option><option>700</option><option>1000</option>
                 </select>
             </div>
-            <button id="altQuantButton">Scan Altcoins</button>
+            <button id="altQuantButton">Scan Altcoins</button><button id="quantStopButton" type="button" disabled>Stop Scan</button>
         </div>
 
         <div class="progress-box quant-progress" id="quantProgress">
@@ -552,7 +552,7 @@ button:disabled{opacity:.6;cursor:wait}
   <section class="controls">
     <div><label for="patternTf">TIMEFRAME</label><select id="patternTf"><option value="1h" selected>1 hour</option><option value="4h">4 hours</option><option value="1d">1 day</option></select></div>
     <div><label for="patternLimit">COINS TO SCAN</label><select id="patternLimit"><option>10</option><option>25</option><option>200</option><option>500</option><option>700</option><option selected>1000</option></select></div>
-    <button id="patternScanButton">Scan Patterns</button>
+    <button id="patternScanButton">Scan Patterns</button><button id="patternStopButton" type="button" disabled>Stop Scan</button>
   </section>
   <div class="progress-box" id="patternProgress">
     <div class="progress-head"><strong id="patternProgressStatus">Preparing scan…</strong><strong id="patternPercent">0%</strong></div>
@@ -588,7 +588,7 @@ button:disabled{opacity:.6;cursor:wait}
     <div><label for="zoneLimit">COINS TO SCAN</label><select id="zoneLimit"><option>200</option><option>400</option><option>600</option><option>800</option><option>1000</option></select></div>
     <div><label for="zoneConstruction">SWING CONSTRUCTION</label><select id="zoneConstruction"><option value="5">5 bars</option><option value="10" selected>10 bars (source default)</option><option value="15">15 bars</option><option value="20">20 bars</option></select></div>
     <div><label for="zoneCountSetting">ACTIVE ZONES / SIDE</label><select id="zoneCountSetting"><option value="1">1</option><option value="3">3</option><option value="5" selected>5 (source default)</option><option value="8">8</option></select></div>
-    <button id="zoneScanButton" type="button">Scan Order Blocks</button>
+    <button id="zoneScanButton" type="button">Scan Order Blocks</button><button id="zoneStopButton" type="button" disabled>Stop Scan</button>
   </section>
   <div class="progress-box" id="zoneProgress"><div class="progress-head"><strong id="zoneProgressStatus">Ready to scan</strong><strong id="zonePercent">0%</strong></div><div class="progress-track"><div class="progress-fill" id="zoneProgressFill"></div></div><div class="progress-meta"><span id="zoneProgressCount">0 / 0 pairs scanned</span><span id="zoneProgressEta">Manual scan</span></div></div>
   <div class="top-summary"><div><small>ACTIVE ZONES</small><strong id="zoneTotal">0</strong></div><div><small>LONG ZONES</small><strong id="zoneLong">0</strong></div><div><small>SHORT ZONES</small><strong id="zoneShort">0</strong></div></div>
@@ -601,6 +601,19 @@ button:disabled{opacity:.6;cursor:wait}
 
 <script>
 const $ = id => document.getElementById(id);
+
+let activeScanJobs={main:null,ema:null,quant:null,pattern:null,zones:null};
+async function requestStopScan(key,endpoint){
+ const id=activeScanJobs[key]; if(!id)return;
+ const button=$(key==='main'?'mainStopButton':key==='ema'?'emaStopButton':key==='quant'?'quantStopButton':key==='pattern'?'patternStopButton':'zoneStopButton');
+ button.disabled=true;
+ try{await fetch(`${endpoint}/${encodeURIComponent(id)}`,{method:'POST',cache:'no-store'});}catch(e){console.warn('Stop request failed',e);}
+}
+$('mainStopButton').addEventListener('click',()=>requestStopScan('main','/api/scan/stop'));
+$('emaStopButton').addEventListener('click',()=>requestStopScan('ema','/api/scan/stop'));
+$('quantStopButton').addEventListener('click',()=>requestStopScan('quant','/api/quant/stop'));
+$('patternStopButton').addEventListener('click',()=>requestStopScan('pattern','/api/scan/stop'));
+$('zoneStopButton').addEventListener('click',()=>requestStopScan('zones','/api/scan/stop'));
 
 let scanning = false;
 let emaScanning = false;
@@ -883,6 +896,8 @@ async function runProgressScan(startUrl,prefix) {
     const startResponse=await fetch(startUrl,{cache:"no-store"});
     const startData=await startResponse.json();
     if(!startResponse.ok||!startData.job_id) throw new Error(startData.error||"Could not start scan.");
+    activeScanJobs[prefix]=startData.job_id;
+    const stopButton=$(prefix==="main"?"mainStopButton":"emaStopButton");stopButton.disabled=false;
     while(true) {
         await new Promise(resolve=>setTimeout(resolve,900));
         const statusResponse=await fetch(`/api/scan/status/${encodeURIComponent(startData.job_id)}`,{cache:"no-store"});
@@ -894,6 +909,7 @@ async function runProgressScan(startUrl,prefix) {
             if(prefix==="ema" && job.results_partial.length) { latestEmaResults=job.results_partial; updateEmaTabs(latestEmaResults); }
         }
         if(job.status==="error") throw new Error(job.error||"Scan failed.");
+        if(job.status==="cancelled"){if(prefix==="main")$("state").textContent="Scan stopped";else $("emaState").textContent="Scan stopped";return {results:job.results_partial||[],total:(job.results_partial||[]).length,scanned: {BINANCE:job.scanned||0}};}
         if(job.status==="completed") return job.data;
     }
 }
@@ -922,7 +938,7 @@ async function scan() {
         $("results").innerHTML='<div class="empty">The scan could not be completed. Please try again.</div>';
         $("error").textContent=error.message;console.error("Scanner error:",error);
         $("mainProgressStatus").textContent="Scan failed";
-    } finally {scanning=false;btn.disabled=false;}
+    } finally {scanning=false;btn.disabled=false;activeScanJobs.main=null;$('mainStopButton').disabled=true;}
 }
 
 async function scanObEma() {
@@ -949,7 +965,7 @@ async function scanObEma() {
         $("emaResults").innerHTML='<div class="empty">The OB + EMA scan could not be completed. Please try again.</div>';
         $("emaError").textContent=error.message;console.error("OB + EMA scanner error:",error);
         $("emaProgressStatus").textContent="Scan failed";
-    } finally {emaScanning=false;btn.disabled=false;}
+    } finally {emaScanning=false;btn.disabled=false;activeScanJobs.ema=null;$('emaStopButton').disabled=true;}
 }
 $("scan").addEventListener("click",scan);
 $("emaScan").addEventListener("click",scanObEma);
@@ -1360,6 +1376,7 @@ async function runQuantAltScan() {
         const startResponse=await fetch(`/api/quant/alts/start?timeframe=${encodeURIComponent(timeframe)}&limit=${encodeURIComponent(limit)}`,{cache:"no-store"});
         const startData=await startResponse.json();
         if(!startResponse.ok||!startData.job_id) throw new Error(startData.error||"Could not start altcoin quant scan.");
+        activeScanJobs.quant=startData.job_id;$('quantStopButton').disabled=false;
 
         let completedJob=null;
         while(true) {
@@ -1369,6 +1386,7 @@ async function runQuantAltScan() {
             if(!response.ok) throw new Error(job.error||"Could not read quant scan progress.");
             updateQuantProgress(job);
             if(job.status==="error") throw new Error(job.error||"Altcoin quant scan failed.");
+            if(job.status==="cancelled"){$("quantState").textContent="Scan stopped";completedJob=job;break;}
             if(job.status==="completed") {completedJob=job;break;}
         }
 
@@ -1387,7 +1405,7 @@ async function runQuantAltScan() {
         console.error("Quant scan error:",error);
     } finally {
         quantScanning=false;
-        btn.disabled=false;
+        btn.disabled=false;activeScanJobs.quant=null;$('quantStopButton').disabled=true;
     }
 }
 $("altQuantButton").addEventListener("click",runQuantAltScan);
@@ -1475,9 +1493,9 @@ function setupPatternFilters(){
 setupPatternFilters();
 function updatePatternProgress(job){const p=Math.max(0,Math.min(100,Number(job.percent||0)));$('patternProgress').classList.add('active');$('patternPercent').textContent=p+'%';$('patternProgressFill').style.width=p+'%';$('patternProgressCount').textContent=`${job.scanned||0} / ${job.total||'…'} pair/timeframe scans`; $('patternProgressEta').textContent=job.status==='completed'?'Finished':formatEta(job.eta_seconds);$('patternProgressStatus').textContent=job.status==='completed'?'Pattern scan completed':job.status==='error'?'Scan failed':'Scanning BINANCE patterns…';$('patternRetryInfo').textContent=`Retry attempts: ${job.retry_count||0} · Awaiting final recovery check: ${job.error_count||0}`;}
 async function runPatternScan(){if(patternScanning)return;patternScanning=true;const btn=$('patternScanButton');btn.disabled=true;$('patternError').textContent='';$('patternState').textContent='Starting pattern scan…';$('patternResults').innerHTML='<div class="empty">Scanning BINANCE pairs. Results will appear as pairs finish.</div>';$('patternProgress').classList.add('active');$('patternProgressStatus').textContent='Starting scan…';$('patternPercent').textContent='0%';$('patternProgressFill').style.width='0%';$('patternProgressCount').textContent='0 pairs scanned';$('patternProgressEta').textContent='Calculating time remaining…';
-try{const tf=$('patternTf').value,limit=$('patternLimit').value;const start=await fetch(`/api/patterns/start?timeframe=${encodeURIComponent(tf)}&limit=${encodeURIComponent(limit)}`,{cache:'no-store'});const startData=await start.json();if(!start.ok||!startData.job_id)throw new Error(startData.error||'Could not start pattern scan.');let completed=null;while(true){await new Promise(resolve=>setTimeout(resolve,900));const res=await fetch(`/api/scan/status/${encodeURIComponent(startData.job_id)}`,{cache:'no-store'});const job=await res.json();if(!res.ok)throw new Error(job.error||'Could not read pattern scan progress.');updatePatternProgress(job);if(Array.isArray(job.results_partial)){latestPatternResults=job.results_partial;renderPatternResults();updateTopOpportunities();}if(job.status==='error')throw new Error(job.error||'Pattern scan failed.');if(job.status==='completed'){completed=job;break;}}
-const data=completed.data||{};latestPatternResults=Array.isArray(data.results)?data.results:[];$('patternTotal').textContent=latestPatternResults.length;$('patternScanned').textContent=data.scanned??completed.scanned??0;$('patternFailures').textContent=`${data.retry_count||0} retries · ${data.recovered_count||0} recovered · ${data.failed_count||0} failed`; $('patternState').textContent=`${tf} pattern scan completed`;renderPatternResults();updateTopOpportunities();if(data.errors?.length)$('patternError').textContent='Still failed after retries:\n'+data.errors.join('\n');
-}catch(err){$('patternState').textContent='Pattern scan error';$('patternError').textContent=err.message;$('patternProgressStatus').textContent='Scan failed';}finally{patternScanning=false;btn.disabled=false;}}
+try{const tf=$('patternTf').value,limit=$('patternLimit').value;const start=await fetch(`/api/patterns/start?timeframe=${encodeURIComponent(tf)}&limit=${encodeURIComponent(limit)}`,{cache:'no-store'});const startData=await start.json();if(!start.ok||!startData.job_id)throw new Error(startData.error||'Could not start pattern scan.');activeScanJobs.pattern=startData.job_id;$('patternStopButton').disabled=false;let completed=null;while(true){await new Promise(resolve=>setTimeout(resolve,900));const res=await fetch(`/api/scan/status/${encodeURIComponent(startData.job_id)}`,{cache:'no-store'});const job=await res.json();if(!res.ok)throw new Error(job.error||'Could not read pattern scan progress.');updatePatternProgress(job);if(Array.isArray(job.results_partial)){latestPatternResults=job.results_partial;renderPatternResults();updateTopOpportunities();}if(job.status==='error')throw new Error(job.error||'Pattern scan failed.');if(job.status==='cancelled'){$('patternProgressStatus').textContent='Scan stopped';completed={data:{results:job.results_partial||[],scanned:job.scanned||0}};break;}if(job.status==='completed'){completed=job;break;}}
+const data=completed?.data||{};latestPatternResults=Array.isArray(data.results)?data.results:[];$('patternTotal').textContent=latestPatternResults.length;$('patternScanned').textContent=data.scanned??completed.scanned??0;$('patternFailures').textContent=`${data.retry_count||0} retries · ${data.recovered_count||0} recovered · ${data.failed_count||0} failed`; $('patternState').textContent=completed?.status==='cancelled'?'Pattern scan stopped':(data.scanned<Number(limit)?'Pattern scan stopped':`${tf} pattern scan completed`);renderPatternResults();updateTopOpportunities();if(data.errors?.length)$('patternError').textContent='Still failed after retries:\n'+data.errors.join('\n');
+}catch(err){$('patternState').textContent='Pattern scan error';$('patternError').textContent=err.message;$('patternProgressStatus').textContent='Scan failed';}finally{patternScanning=false;btn.disabled=false;activeScanJobs.pattern=null;$('patternStopButton').disabled=true;}}
 $('patternScanButton').addEventListener('click',runPatternScan);
 
 
@@ -1506,7 +1524,7 @@ function renderZones(){let rows=zoneResults.filter(r=>r.direction===zoneDirectio
 $('zoneLongTab').addEventListener('click',()=>{zoneDirection='Long';$('zoneLongTab').classList.add('active');$('zoneShortTab').classList.remove('active');renderZones();});
 $('zoneShortTab').addEventListener('click',()=>{zoneDirection='Short';$('zoneShortTab').classList.add('active');$('zoneLongTab').classList.remove('active');renderZones();});
 async function runZoneScan(){if(zoneBusy)return;zoneBusy=true;let btn=$('zoneScanButton');btn.disabled=true;$('zoneError').textContent='';zoneResults=[];renderZones();$('zoneProgress').classList.add('active');$('zoneProgressStatus').textContent='Starting BINANCE scan…';$('zonePercent').textContent='0%';$('zoneProgressFill').style.width='0%';
- try{let tf=$('zoneTf').value,limit=$('zoneLimit').value,construction=$('zoneConstruction').value,zones=$('zoneCountSetting').value;let res=await fetch(`/api/zones/start?timeframe=${encodeURIComponent(tf)}&limit=${encodeURIComponent(limit)}&construction=${construction}&zones=${zones}`);let start=await res.json();if(!res.ok||!start.job_id)throw new Error(start.error||'Could not start scan');while(true){await new Promise(r=>setTimeout(r,1000));let q=await fetch(`/api/scan/status/${encodeURIComponent(start.job_id)}`,{cache:'no-store'}),job=await q.json();if(!q.ok)throw new Error(job.error||'Could not read scan status');let pct=Math.max(0,Math.min(100,Number(job.percent||0)));$('zonePercent').textContent=pct+'%';$('zoneProgressFill').style.width=pct+'%';$('zoneProgressCount').textContent=`${job.scanned||0} / ${job.total||'…'} pair/timeframe scans`;$('zoneProgressEta').textContent=job.status==='completed'?'Finished':job.eta_seconds==null?'Calculating…':`About ${Math.max(1,Math.ceil(job.eta_seconds/60))} min remaining`;$('zoneProgressStatus').textContent=job.status==='completed'?'Scan completed':'Scanning BINANCE USDT perpetuals across selected timeframe(s)…';if(Array.isArray(job.results_partial)){zoneResults=job.results_partial;renderZoneCounts();renderZones();}if(job.status==='error')throw new Error(job.error||'Scan failed');if(job.status==='completed'){zoneResults=job.data?.results||[];renderZoneCounts();renderZones();if(job.data?.errors?.length)$('zoneError').textContent='Some pair/timeframe scans could not be completed after retries:\n'+job.data.errors.join('\n');break;}}}catch(e){$('zoneError').textContent=e.message;$('zoneProgressStatus').textContent='Scan failed';}finally{zoneBusy=false;btn.disabled=false;}}
+ try{let tf=$('zoneTf').value,limit=$('zoneLimit').value,construction=$('zoneConstruction').value,zones=$('zoneCountSetting').value;let res=await fetch(`/api/zones/start?timeframe=${encodeURIComponent(tf)}&limit=${encodeURIComponent(limit)}&construction=${construction}&zones=${zones}`);let start=await res.json();if(!res.ok||!start.job_id)throw new Error(start.error||'Could not start scan');activeScanJobs.zones=start.job_id;$('zoneStopButton').disabled=false;while(true){await new Promise(r=>setTimeout(r,1000));let q=await fetch(`/api/scan/status/${encodeURIComponent(start.job_id)}`,{cache:'no-store'}),job=await q.json();if(!q.ok)throw new Error(job.error||'Could not read scan status');let pct=Math.max(0,Math.min(100,Number(job.percent||0)));$('zonePercent').textContent=pct+'%';$('zoneProgressFill').style.width=pct+'%';$('zoneProgressCount').textContent=`${job.scanned||0} / ${job.total||'…'} pair/timeframe scans`;$('zoneProgressEta').textContent=job.status==='completed'?'Finished':job.eta_seconds==null?'Calculating…':`About ${Math.max(1,Math.ceil(job.eta_seconds/60))} min remaining`;$('zoneProgressStatus').textContent=job.status==='completed'?'Scan completed':'Scanning BINANCE USDT perpetuals across selected timeframe(s)…';if(Array.isArray(job.results_partial)){zoneResults=job.results_partial;renderZoneCounts();renderZones();}if(job.status==='error')throw new Error(job.error||'Scan failed');if(job.status==='cancelled'){$('zoneProgressStatus').textContent='Scan stopped';break;}if(job.status==='completed'){zoneResults=job.data?.results||[];renderZoneCounts();renderZones();if(job.data?.errors?.length)$('zoneError').textContent='Some pair/timeframe scans could not be completed after retries:\n'+job.data.errors.join('\n');break;}}}catch(e){$('zoneError').textContent=e.message;$('zoneProgressStatus').textContent='Scan failed';}finally{zoneBusy=false;btn.disabled=false;activeScanJobs.zones=null;$('zoneStopButton').disabled=true;}}
 function renderZoneCounts(){let longs=zoneResults.filter(r=>r.direction==='Long').length,shorts=zoneResults.filter(r=>r.direction==='Short').length;$('zoneTotal').textContent=zoneResults.length;$('zoneLong').textContent=longs;$('zoneShort').textContent=shorts;$('zoneLongCount').textContent=longs;$('zoneShortCount').textContent=shorts;}
 $('zoneScanButton').addEventListener('click',runZoneScan);
 
